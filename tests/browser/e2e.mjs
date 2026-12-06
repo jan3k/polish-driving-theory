@@ -8,6 +8,7 @@ import { checkVideoTiming, checkFailures, checkExamVideo, checkPracticeSpeed } f
 import { checkOffline, checkQuickOffline } from "./offline.mjs";
 import { checkQuickFeedback } from "./quick-feedback.mjs";
 import { checkClearSessions } from "./clear-sessions.mjs";
+import { checkStudyHints } from "./study-hints.mjs";
 import { checkAdmin } from "./editor.mjs";
 
 const { values } = parseArgs({ options: {
@@ -61,6 +62,7 @@ await withFixture(values, async fixture => {
       await page.goto(url + "/#/zrodla");
       await expect(page.getByRole("heading", { name: "Opracowanie autorskie" })).toBeVisible();
       await checkClearSessions(context, fixture);
+      await checkStudyHints(browser, fixture, mobile);
     }
     assert.deepEqual(errors, []);
     console.log(values.browser + " end-to-end checks passed");

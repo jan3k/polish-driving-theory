@@ -65,6 +65,7 @@ export async function checkVideoTiming(browser, { url, db }, videoCase) {
   const ctx = await browser.newContext({ serviceWorkers: "block", isMobile: mobile, hasTouch: mobile, viewport: { width: mobile ? 390 : 1440, height: mobile ? 844 : 960 } });
   try {
     const page = await ctx.newPage();
+    await page.clock.install();
     await page.goto(url + "/#/ustawienia");
     const mode = page.locator("#video-answer-mode");
     await expect(mode).toHaveValue("ready");
@@ -72,7 +73,7 @@ export async function checkVideoTiming(browser, { url, db }, videoCase) {
       await mode.selectOption(timing);
       await page.reload();
       await expect(mode).toHaveValue(timing);
-      const session = await (await page.request.post(url + "/api/sessions", { data: { ids: [videoCase.id], mode: studyMode } })).json();
+      const session = await (await page.request.post(url + "/api/sessions", { data: { ids: [videoCase.id], mode: studyMode, autoHints: true } })).json();
       assert.equal(session.mode, studyMode);
       const gate = Promise.withResolvers();
       const hold = async route => { await gate.promise; await route.continue(); };
@@ -85,12 +86,19 @@ export async function checkVideoTiming(browser, { url, db }, videoCase) {
         assert.equal(await video.evaluate(m => m.readyState), 0);
         if (timing === "ready") {
           assert.ok(await page.locator("[data-choice]").evaluateAll(nodes => nodes.every(b => b.disabled || b.closest("[inert], :disabled, [hidden]"))));
+          await page.clock.fastForward(16000);
+          await expect(page.locator(".study-hint")).toBeHidden();
           gate.resolve();
           await until(page, () => document.querySelector("#question-media")?.readyState >= 2);
           assert.ok(await video.evaluate(m => m.paused && !m.ended));
         }
         const answer = page.locator('[data-choice="' + videoCase.answer + '"]');
         await expect(answer).toBeEnabled();
+        await expect(page.locator(".study-hint")).toBeHidden();
+        if (timing === "ready") {
+          await page.clock.fastForward(15000);
+          await expect(page.locator(".study-hint")).toBeVisible();
+        }
         if (timing === "immediate" && ["T", "N"].includes(videoCase.answer)) {
           await page.keyboard.press(videoCase.answer === "T" ? "y" : "n");
         } else {
