@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 import argparse
+from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
@@ -15,6 +16,8 @@ from editorial import DATA, SOURCE
 
 DIRECTORY = DATA / "sources"
 DOCUMENTS = {
+    "csp-tor": ("Centrum Szkolenia Policji, Doskonalenie techniki jazdy samochodem osobowym", "https://csp.edu.pl/download/6/22792/Doskonaleniatechnikijazdysamochodemosobowym.pdf"),
+    "kcpu-substancje": ("KCPU, Prowadzenie pojazdów a substancje psychoaktywne", "https://kcpu.gov.pl/wp-content/uploads/2022/11/prowadzenie-pojazdow-a-substancje-psychoaktywne.pdf"),
     "zapory-plk": (
         "PKP Polskie Linie Kolejowe, kampania Bezpieczny przejazd",
         "https://bezpieczny-przejazd.pl/aktualnosci/detail/utknales-wylam-rogatke-nowe-oznakowanie-ktore-moze-uratowac-zycie/",
@@ -213,6 +216,24 @@ def visible_source_text(payload):
     raise ValueError("W odpowiedzi serwera brakuje tekstu źródła.")
 
 
+def visible_digest(text):
+    return hashlib.sha256(" ".join(text.split()).encode()).hexdigest()
+
+
+@lru_cache(maxsize=1)
+def approved_html():
+    return json.loads(Path(__file__).with_name("odciski-html.json").read_text())
+
+
+def matches_visible_snapshot(url, expected, visible_hash):
+    known = approved_html().get(url, {})
+    return (
+        expected == known.get("html_sha256")
+        and visible_hash == known.get("visible_text_sha256")
+        and bool(expected)
+    )
+
+
 def document_extension(url):
     return (
         "pdf"
@@ -282,16 +303,40 @@ def fetch(pair, refresh=False):
 
 def index(refresh=False):
     DIRECTORY.mkdir(parents=True, exist_ok=True)
+    manifest = {}
+    errors = {}
     with ThreadPoolExecutor(max_workers=4) as pool:
-        manifest = dict(pool.map(lambda p: fetch(p, refresh), DOCUMENTS.items()))
+        jobs = {
+            key: pool.submit(fetch, (key, doc), refresh)
+            for key, doc in DOCUMENTS.items()
+        }
+        for key, job in jobs.items():
+            try:
+                _, manifest[key] = job.result()
+            except (OSError, ValueError, subprocess.SubprocessError) as err:
+                errors[key] = str(err)
+                binary = DIRECTORY / (key + "." + document_extension(DOCUMENTS[key][1]))
+                if binary.is_file() and binary.with_suffix(".txt").is_file():
+                    manifest[key] = hashlib.sha256(binary.read_bytes()).hexdigest()
+    (DIRECTORY / "index-status.json").write_text(
+        json.dumps(
+            {"available": manifest, "errors": errors}, ensure_ascii=False, indent=2
+        )
+    )
+    if not manifest:
+        raise ValueError(
+            "Żaden dokument źródłowy nie jest dostępny. Sprawdź data/sources/index-status.json."
+        )
     blocks = []
     for key, (title, url) in DOCUMENTS.items():
+        if key not in manifest:
+            continue
         doc = (DIRECTORY / (key + ".txt")).read_text().replace("\xa0", " ")
         doc = re.sub(r"©Kancelaria Sejmu\s+s\.\s*\d+/\d+\s+\d{4}-\d{2}-\d{2}", " ", doc)
         units = list(re.finditer(r"(?m)^[ \t]*(Art\.|§)\s*(\d+[a-z]*)\.", doc))
         if not units:
             chunks = [
-                ("Materiał " + title, part)
+                (" ".join(part.split()[:10]), part)
                 for part in re.split(r"\n(?=\S)", doc)
                 if len(part) > 35
             ]
