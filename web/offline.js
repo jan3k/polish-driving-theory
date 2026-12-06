@@ -122,7 +122,7 @@ export async function preparePack(config, target) {
           ...p,
           id,
           name: $("#pack-name", target).value.trim() || name,
-          actualBytes: actual || p.bytes,
+          actualBytes: p.bytes,
           position: 0,
           correct: 0,
           feedback: null,
@@ -142,13 +142,11 @@ export async function preparePack(config, target) {
 async function inspectPack(p) {
   const stale = [];
   for (let i = 0; i < p.items.length; i += 100) {
-    const items = p.items
-      .slice(i, i + 100)
-      .map((row) => ({
-        id: row.question.id,
-        rev: row.question.rev,
-        explanationVersion: row.explanationVersion,
-      }));
+    const items = p.items.slice(i, i + 100).map((row) => ({
+      id: row.question.id,
+      rev: row.question.rev,
+      explanationVersion: row.explanationVersion,
+    }));
     const r = await api("offline/status", { items });
     stale.push(...r.stale);
   }

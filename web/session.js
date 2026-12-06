@@ -122,7 +122,54 @@ function mediaMarkup(q, exam) {
   if (q.mediaType === "none") return "";
   if (q.mediaType === "image")
     return `<img id="question-media" alt="Materiał do bieżącego pytania"><button type="button" class="media-expand" aria-label="Powiększ zdjęcie">${icon("expand", 18)}</button>`;
-  return `<video id="question-media" playsinline preload="auto" ${exam ? "disablepictureinpicture disableremoteplayback" : "controls"}></video>${exam ? "" : '<label class="speed">Prędkość <select aria-label="Prędkość filmu"><option>0.5</option><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select>×</label>'}`;
+  return `<video id="question-media" playsinline preload="auto" ${exam ? "disablepictureinpicture disableremoteplayback" : "controls"}></video><button class="video-expand" type="button" aria-label="Powiększ film" aria-pressed="false">${icon("expand", 18)}</button>${exam ? "" : '<label class="speed">Prędkość <select aria-label="Prędkość filmu"><option>0.5</option><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select>×</label>'}`;
+}
+function videoExpansion(box) {
+  const button = box.querySelector(".video-expand");
+  const active = () => box.classList.contains("expanded-video");
+  function display(expanded) {
+    box.classList.toggle("expanded-video", expanded);
+    button.setAttribute(
+      "aria-label",
+      expanded ? "Zmniejsz film" : "Powiększ film",
+    );
+    button.setAttribute("aria-pressed", String(expanded));
+    button.innerHTML = icon(expanded ? "x" : "expand", 18);
+  }
+  function close() {
+    if (!active()) return;
+    display(false);
+    if (document.fullscreenElement === box)
+      document.exitFullscreen().catch(() => {});
+    if (button.isConnected) button.focus({ preventScroll: true });
+  }
+  const nativeChange = () => {
+    if (active() && !document.fullscreenElement) close();
+  };
+  const keydown = (event) => {
+    if (active() && event.key === "Escape") {
+      event.preventDefault();
+      close();
+    }
+  };
+  button.onclick = () => {
+    if (active()) return close();
+    display(true);
+    // Safari na iPhonie może ograniczać Fullscreen API do natywnego odtwarzacza.
+    // Pełny widok CSS zachowuje ten sam film i egzaminacyjne blokady przewijania.
+    if (document.fullscreenEnabled && box.requestFullscreen)
+      box.requestFullscreen().catch(() => {});
+  };
+  document.addEventListener("fullscreenchange", nativeChange);
+  document.addEventListener("keydown", keydown);
+  return {
+    close,
+    dispose() {
+      close();
+      document.removeEventListener("fullscreenchange", nativeChange);
+      document.removeEventListener("keydown", keydown);
+    },
+  };
 }
 function studyTools(q) {
   return `<section class="panel study-tools"><h2>Moja nauka</h2><div class="actions"><button id="bookmark" class="button secondary">${icon("bookmark", 16)} ${q.bookmarked ? "Usuń z zapisanych" : "Zapisz pytanie"}</button><button class="button secondary" id="review">Nie rozumiem · powtórz</button></div><details><summary>Notatka i zgłoszenie problemu</summary><form id="note-form"><label>Moja notatka<textarea name="note" rows="2" maxlength="4000">${esc(q.note)}</textarea></label><button class="button secondary">Zapisz notatkę</button></form><form id="problem-form"><label>Zgłoś problem<textarea required name="problem" rows="2" maxlength="2000"></textarea></label><button class="button secondary">Wyślij zgłoszenie</button></form></details></section>`;
@@ -199,7 +246,8 @@ export async function session(ctx) {
     request = Promise.resolve(),
     expired = false,
     mediaFailed = false;
-  let stalled;
+  let stalled, expansion, browserReady;
+  ctx.cleanup(() => expansion?.dispose());
   ctx.cleanup(() => clearTimeout(stalled));
   const update = async (fn) => {
     request = request
@@ -276,10 +324,15 @@ export async function session(ctx) {
       if (stillHere()) reportError();
     });
     const ready = () => {
-      if (stillHere() && s.phase === "loading") emit("ready");
+      if (!stillHere() || mediaFailed) return;
+      browserReady = true;
+      const area = $("#answer-area");
+      if (area) area.inert = false;
+      if (s.phase === "loading") emit("ready");
     };
     if (m.tagName === "IMG") m.addEventListener("load", ready, { once: true });
     else {
+      expansion = videoExpansion($("#media-box"));
       m.addEventListener("loadeddata", ready, { once: true });
       m.addEventListener("playing", () => {
         clearTimeout(stalled);
@@ -321,6 +374,7 @@ export async function session(ctx) {
     expired = false;
     if (s.status === "finished") {
       clearInterval(clockJob);
+      expansion?.dispose();
       showResult(s);
       return;
     }
@@ -329,6 +383,9 @@ export async function session(ctx) {
       newKey = `${s.round}/${s.position}/${q.rev}`;
     const fresh = key !== newKey;
     if (fresh) {
+      expansion?.dispose();
+      expansion = undefined;
+      browserReady = !q.media;
       key = newKey;
       confidence = "";
       mediaFailed = false;
@@ -358,7 +415,8 @@ export async function session(ctx) {
         exam && ["loading", "read", "technical"].includes(s.phase);
     const phase = $("#phase");
     const area = $("#answer-area");
-    area.inert = false;
+    area.inert = !browserReady || mediaFailed;
+    if (s.phase !== "media" && exam) expansion?.close();
     if (s.phase === "technical") {
       phase.innerHTML =
         notice(
@@ -389,7 +447,7 @@ export async function session(ctx) {
               { once: true },
             );
             probe.onerror = () => tell("Materiał nadal jest niedostępny.");
-            probe.src = q.mediaUrl;
+            probe.src = v.question.mediaUrl;
           } else tell("Materiał nadal oczekuje na przygotowanie.");
         });
       area.replaceChildren();
@@ -486,7 +544,7 @@ export async function session(ctx) {
       area.innerHTML += `<button id="submit-choice" class="button primary" ${!s.selected && !exam ? "disabled" : ""}>${exam ? (s.selected ? "Zatwierdź i przejdź dalej" : "Dalej bez odpowiedzi") : "Zatwierdź odpowiedź"} ${icon("arrow", 17)}</button>`;
     $$("[data-choice]").forEach((el) =>
       action(el, "click", () => {
-        if (s.phase === "answer")
+        if (s.phase === "answer" && browserReady && !mediaFailed)
           return emit("select", { choice: el.dataset.choice, confidence });
       }),
     );
@@ -496,7 +554,9 @@ export async function session(ctx) {
     action(
       $("#submit-choice"),
       "click",
-      busy($("#submit-choice"), () => emit("submit", { confidence })),
+      busy($("#submit-choice"), () => {
+        if (browserReady && !mediaFailed) return emit("submit", { confidence });
+      }),
     );
     if (feedback) {
       $("#feedback-area").innerHTML =
