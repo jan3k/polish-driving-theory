@@ -1,0 +1,17 @@
+services:
+  prawko:
+    image: prawko-b:local
+    build: .
+    ports:
+      - "127.0.0.1:8765:8765"
+    environment:
+      PRAWKO_ADMIN_TOKEN: ${PRAWKO_ADMIN_TOKEN:-}
+      PRAWKO_ORIGIN: ${PRAWKO_ORIGIN:-}
+    volumes:
+      - ./data:/app/data
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8765/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
