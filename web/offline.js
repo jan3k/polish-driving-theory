@@ -25,6 +25,7 @@ import {
   videoSpeedControl,
 } from "./media-preference.js";
 import { isQuickFeedback, scheduleQuickAdvance } from "./feedback-mode.js";
+import { createStudyHint } from "./study-hint.js";
 import { feedbackHtml, optionLabel } from "./session.js";
 export const offlineAvailable = window.isSecureContext && "serviceWorker" in navigator && "caches" in window;
 export const offlineHint = window.isSecureContext
@@ -232,8 +233,10 @@ export async function offlineSession(ctx) {
   let playbackRate = p.playbackRate ?? 1;
   let blobUrl = "";
   let cancelAdvance;
+  let activeHint;
   ctx.cleanup(() => {
     cancelAdvance?.();
+    activeHint?.dispose();
     if (blobUrl) URL.revokeObjectURL(blobUrl);
   });
 
@@ -261,6 +264,8 @@ export async function offlineSession(ctx) {
   async function draw(focus = false) {
     if (!ctx.alive()) return;
     cancelAdvance?.();
+    activeHint?.dispose();
+    activeHint = null;
     if (blobUrl) {
       URL.revokeObjectURL(blobUrl);
       blobUrl = "";
@@ -277,6 +282,7 @@ export async function offlineSession(ctx) {
       q = item.question;
     let choice = p.feedback?.selected || null,
       confidence = "";
+    let hinted = p.hintedPosition === position;
     main.innerHTML =
       heading(
         "Nauka offline",
@@ -291,7 +297,7 @@ export async function offlineSession(ctx) {
             return `<button class="answer" data-k="${esc(k)}" ${shortcut ? `aria-keyshortcuts="${shortcut}"` : ""} aria-pressed="${choice === k}"><span class="answer-code"${q.kind === "TN" ? ' aria-hidden="true"' : ""}>${esc(shortcut || k)}</span><span>${esc(q.kind === "TN" ? optionLabel(q, k) : v)}</span></button>`;
           },
         )
-        .join("")}</fieldset><span class="sr-only" id="local-quick-result" role="status" aria-atomic="true"></span>
+        .join("")}</fieldset>${q.hint && !p.feedback ? '<aside class="study-hint" role="status" hidden></aside>' : ""}<span class="sr-only" id="local-quick-result" role="status" aria-atomic="true"></span>
   ${!p.feedback ? `<div id="local-actions"><label class="standalone-field">Pewność<select id="local-confidence"><option value="">Bez oceny</option><option value="sure">Wiem</option><option value="uncertain">Waham się</option><option value="guess">Zgaduję</option></select></label><button id="local-submit" class="button primary" disabled>Zatwierdź odpowiedź</button></div>` : ""}</div></div></section><div id="local-feedback"></div><a class="text-link block" href="#/offline">Wróć do pakietów</a>`;
     if (focus) focusHeading(".session-card h2");
     const mediaBox = $("#offline-media"),
@@ -301,11 +307,25 @@ export async function offlineSession(ctx) {
     let ready = !q.mediaUrl, failed = false, saving = false;
     const current = () => ctx.alive() && mediaBox.isConnected;
     const isVideo = q.mediaType === "video";
+    if (q.hint && !p.feedback) {
+      activeHint = createStudyHint($(".study-hint"), q.hint, () => {
+        if (hinted || !current()) return;
+        hinted = true;
+        updatePack(["packs"], (pack) => {
+          if (pack.position !== position || pack.feedback || pack.hintedPosition === position) return false;
+          pack.hintedPosition = position;
+          return true;
+        }).catch(() => {
+          if (current()) tell("Nie udało się zapisać użycia podpowiedzi w pakiecie.");
+        });
+      });
+    }
 
     function refreshChoices() {
       if (!current()) return;
       const immediate = isVideo && answersBeforeVideoLoads();
       choices.disabled = !!p.feedback || saving || failed || (!ready && !immediate);
+      activeHint?.update(!choices.disabled && !choice, hinted);
       if (submit) submit.disabled = choices.disabled || !choice;
       status.hidden = !!p.feedback || !isVideo || ready || failed;
       if (!status.hidden)
@@ -402,6 +422,7 @@ export async function offlineSession(ctx) {
             if (!current() || pack.position !== position || !pack.feedback) return false;
             pack.position++;
             pack.feedback = null;
+            delete pack.hintedPosition;
             return true;
           });
           if (!current()) return;
@@ -459,7 +480,7 @@ export async function offlineSession(ctx) {
             correct: attempt.choice === item.answer,
           };
           saved.correct += Number(saved.feedback.correct);
-          tx.objectStore("attempts").add(attempt);
+          tx.objectStore("attempts").add({ ...attempt, hinted: hinted || saved.hintedPosition === position });
           return true;
         });
       } finally {

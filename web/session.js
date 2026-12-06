@@ -21,6 +21,7 @@ import {
 } from "./common.js";
 import { answersBeforeVideoLoads, videoSpeedControl, bindVideoSpeed } from "./media-preference.js";
 import { isQuickFeedback, scheduleQuickAdvance } from "./feedback-mode.js";
+import { createStudyHint } from "./study-hint.js";
 
 export const statuses = {
   missing: "Brak opracowania",
@@ -253,6 +254,9 @@ export async function session(ctx) {
     mediaFailed = false;
   let stalled, expansion, browserReady;
   let submitting = false;
+  let hint, answersAvailable = false, pendingAnswers = 0;
+  const syncHint = () => hint?.update(answersAvailable && !s.selected && pendingAnswers === 0, s.hinted);
+  ctx.cleanup(() => hint?.dispose());
   let applyVideoSpeed, pendingSpeed;
   let cancelQuickAdvance, advancingKey, retryQuickAdvance = false;
   function clearQuickAdvance() {
@@ -283,6 +287,16 @@ export async function session(ctx) {
     );
   };
   const refresh = () => update(() => api(path));
+  async function answer(action, details) {
+    pendingAnswers++;
+    syncHint();
+    try {
+      await emit(action, details);
+    } finally {
+      pendingAnswers--;
+      syncHint();
+    }
+  }
   const clock = () => {
     if (!ctx.alive()) {
       clearInterval(clockJob);
@@ -314,6 +328,8 @@ export async function session(ctx) {
     )
       return;
     mediaFailed = true;
+    answersAvailable = false;
+    syncHint();
     const el = $("#answer-area");
     if (el) el.inert = true;
     emit("mediaError");
@@ -396,6 +412,8 @@ export async function session(ctx) {
       expired = false;
     }
     if (s.status === "finished") {
+      hint?.dispose();
+      hint = undefined;
       clearQuickAdvance();
       clearInterval(clockJob);
       expansion?.dispose();
@@ -417,6 +435,8 @@ export async function session(ctx) {
     const fresh = key !== newKey;
     if (fresh || !quick) clearQuickAdvance();
     if (fresh) {
+      hint?.dispose();
+      hint = undefined;
       expansion?.dispose();
       expansion = undefined;
       applyVideoSpeed = undefined;
@@ -430,8 +450,13 @@ export async function session(ctx) {
    <div class="session-progress"><span>Pytanie ${fmt(s.position)} z ${fmt(s.total)}${s.mode === "mastery" ? ` · Runda ${fmt(s.round)}` : ""}</span><progress value="${Number(s.position - 1)}" max="${Number(s.total)}" aria-label="Postęp sesji"></progress></div>
    <section class="panel session-card"><div class="question-meta"><span>#${Number(q.id)}</span><span>${Number(q.points)} pkt</span><span>${esc(topicLabel(q.topic))}</span></div><h1 tabindex="-1">${esc(q.text)}</h1>
    ${q.issue && !exam ? notice("Zakres urzędowy jest niespójny z formatem odpowiedzi. Pytanie dostępne w nauce.") : ""}
-   <div class="session-content">${q.media ? `<div class="media-box" id="media-box">${mediaMarkup(q, exam)}</div>` : ""}<div class="answer-panel"><div id="phase" role="status"></div>${exam && q.mediaType === "video" ? '<button class="button secondary" id="play-video" hidden>Odtwórz film</button>' : ""}<div id="answer-area"></div></div></div></section><div id="feedback-area"></div>
+   <div class="session-content">${q.media ? `<div class="media-box" id="media-box">${mediaMarkup(q, exam)}</div>` : ""}<div class="answer-panel"><div id="phase" role="status"></div>${exam && q.mediaType === "video" ? '<button class="button secondary" id="play-video" hidden>Odtwórz film</button>' : ""}<div id="answer-area"></div>${!exam && q.hint ? '<aside class="study-hint" role="status" hidden></aside>' : ""}</div></div></section><div id="feedback-area"></div>
    <div class="session-bottom"><a class="text-link" href="#/">Wróć na pulpit</a><button type="button" class="link-button" id="finish">Zakończ sesję</button></div>`;
+      if (!exam && q.hint) {
+        hint = createStudyHint($(".study-hint"), q.hint, () =>
+          emit("hintShown", s.phase === "loading" ? { beforeVideo: true } : {}),
+        );
+      }
       action($("#finish"), "click", () => {
         if (
           confirm(
@@ -467,6 +492,9 @@ export async function session(ctx) {
     const area = $("#answer-area");
     const immediate = studyVideo && answersBeforeVideoLoads();
     const canAnswer = !mediaFailed && (browserReady || (immediate && q.mediaReady));
+    const choosingEarly = s.phase === "loading" && immediate && q.mediaReady;
+    answersAvailable = canAnswer && (s.phase === "answer" || choosingEarly);
+    syncHint();
     area.inert = !canAnswer && s.phase !== "feedback";
     if (s.phase !== "media" && exam) expansion?.close();
     const canPlayExamVideo = exam && m?.tagName === "VIDEO" &&
@@ -565,7 +593,6 @@ export async function session(ctx) {
         });
       }
     }
-    const choosingEarly = s.phase === "loading" && immediate && q.mediaReady;
     if ((!["answer", "feedback"].includes(s.phase) && !choosingEarly) ||
         (s.phase === "answer" && studyVideo && !canAnswer)) {
       area.replaceChildren();
@@ -600,7 +627,7 @@ export async function session(ctx) {
     $$("[data-choice]").forEach((el) =>
       action(el, "click", () => {
         if (!submitting && canAnswer && !mediaFailed && (s.phase === "answer" || choosingEarly))
-          return emit("select", { choice: el.dataset.choice, confidence, ...(choosingEarly && { beforeVideo: true }) });
+          return answer("select", { choice: el.dataset.choice, confidence, ...(choosingEarly && { beforeVideo: true }) });
       }),
     );
     $$("[name=confidence]").forEach((el) =>
@@ -612,7 +639,7 @@ export async function session(ctx) {
         if (submitting || !canAnswer || mediaFailed) return;
         submitting = true;
         try {
-          await emit("submit", { choice, confidence, ...(choosingEarly && { beforeVideo: true }) });
+          await answer("submit", { choice, confidence, ...(hint?.shown && { hinted: true }), ...(choosingEarly && { beforeVideo: true }) });
         } finally {
           submitting = false;
         }

@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS study_setting(k TEXT PRIMARY KEY, v TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS study_item(
         sid TEXT NOT NULL, round INTEGER NOT NULL, pos INTEGER NOT NULL, snapshot TEXT NOT NULL,
         selected TEXT, confidence TEXT NOT NULL DEFAULT '', opened INTEGER, submitted INTEGER,
+        hinted INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY(sid,round,pos));
     CREATE TABLE IF NOT EXISTS study_attempt(
         id TEXT PRIMARY KEY, sid TEXT, round INTEGER, pos INTEGER, qid INTEGER NOT NULL,
@@ -63,6 +64,17 @@ CREATE TABLE IF NOT EXISTS study_setting(k TEXT PRIMARY KEY, v TEXT NOT NULL);
     if !has_media_started {
         db.execute(
             "ALTER TABLE study_session ADD COLUMN media_started INTEGER",
+            [],
+        )?;
+    }
+    let has_item_hint: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('study_item') WHERE name='hinted')",
+        [],
+        |r| r.get(0),
+    )?;
+    if !has_item_hint {
+        db.execute(
+            "ALTER TABLE study_item ADD COLUMN hinted INTEGER NOT NULL DEFAULT 0",
             [],
         )?;
     }
@@ -303,6 +315,9 @@ pub fn config(body: &Value) -> Result<Value> {
     }
     if let Some(v) = c.get("timed") {
         ensure!(v.is_boolean(), "Nieprawidłowa opcja czasu.");
+    }
+    if let Some(v) = c.get("autoHints") {
+        ensure!(v.is_boolean(), "Nieprawidłowa opcja podpowiedzi.");
     }
     Ok(Value::Object(c))
 }
@@ -575,10 +590,12 @@ fn offline_pack(db: &Connection, c: &Value) -> Result<Value> {
             }
         }
         let expl = explanation(db, &q)?;
-        items.push(
-            json!({"question":public_question(db,&q,false)?,"answer":q["answer"],
-            "explanationVersion":explanation_version(&expl)?,"explanation":expl}),
-        );
+        let mut question = public_question(db, &q, false)?;
+        if c["autoHints"] == true {
+            question["hint"] = json!(crate::sessions::study_hint(&obj, &expl));
+        }
+        items.push(json!({"question":question,"answer":q["answer"],
+            "explanationVersion":explanation_version(&expl)?,"explanation":expl}));
     }
     let mut size = serde_json::to_vec(&items)?.len() as i64;
     let mut stmt = db.prepare_cached("SELECT COALESCE(bytes,0) FROM assets WHERE name=?")?;
@@ -643,6 +660,14 @@ fn offline_sync(db: &Connection, items: &Value) -> Result<Value> {
             "Brak materiału w pakiecie. Próba nie została zapisana."
         );
         let choice = string(&a["choice"])?;
+        let hinted = a
+            .get("hinted")
+            .map(|v| {
+                v.as_bool()
+                    .context("Nieprawidłowa informacja o podpowiedzi.")
+            })
+            .transpose()?
+            .unwrap_or(false);
         let conf = if a["confidence"].is_null() {
             ""
         } else {
@@ -674,7 +699,7 @@ fn offline_sync(db: &Connection, items: &Value) -> Result<Value> {
             );
         }
         db.execute("INSERT OR IGNORE INTO study_attempt(id,qid,rev,choice,correct,at,time_ms,confidence,mode,hinted)
-            VALUES(?,?,?,?,?,?,?,?,'offline',0)",params![id,qid,rev,choice,q["answer"]==choice,at,duration,conf])?;
+            VALUES(?,?,?,?,?,?,?,?,'offline',?)",params![id,qid,rev,choice,q["answer"]==choice,at,duration,conf,hinted])?;
         db.execute(
             "INSERT OR IGNORE INTO study_seen VALUES(?,?,?)",
             params![qid, rev, at],
@@ -767,12 +792,17 @@ fn restore(db: &Connection, data: &Value) -> Result<Value> {
             let row = entry
                 .as_object()
                 .context("Nieprawidłowe kolumny w kopii.")?;
-            let legacy = name == "study_session" && !row.contains_key("media_started");
+            let legacy_column = match name {
+                "study_session" => Some("media_started"),
+                "study_item" => Some("hinted"),
+                _ => None,
+            }
+            .filter(|c| !row.contains_key(*c));
             ensure!(
-                row.len() + usize::from(legacy) == columns.len()
+                row.len() + usize::from(legacy_column.is_some()) == columns.len()
                     && columns
                         .iter()
-                        .all(|c| row.contains_key(c) || legacy && c == "media_started"),
+                        .all(|c| row.contains_key(c) || legacy_column == Some(c.as_str())),
                 "Nieprawidłowe kolumny w kopii."
             );
             if (name == "study_session" && skip_sessions.contains(text(entry, "id")))
@@ -806,7 +836,10 @@ fn restore(db: &Connection, data: &Value) -> Result<Value> {
             }
             let values = columns
                 .iter()
-                .map(|k| backup_scalar(row.get(k).unwrap_or(&Value::Null)))
+                .map(|k| match row.get(k) {
+                    None if name == "study_item" && k == "hinted" => Ok(0.into()),
+                    value => backup_scalar(value.unwrap_or(&Value::Null)),
+                })
                 .collect::<Result<Vec<_>>>()?;
             stmt.execute(params_from_iter(values))
                 .map_err(|_| anyhow!("Nieprawidłowe dane w kopii zapasowej."))?;
@@ -948,6 +981,9 @@ mod tests {
         let pack = offline_pack(&db, &config(&json!({"ids":[42]}))?)?;
         let item = &pack["items"][0];
         assert_eq!(item["answer"], "T");
+        assert!(item["question"].get("hint").is_none());
+        let hinted_pack = offline_pack(&db, &config(&json!({"ids":[42],"autoHints":true}))?)?;
+        assert!(hinted_pack["items"][0]["question"]["hint"].is_string());
         let versions =
             json!([{"id":42,"rev":"r1","explanationVersion":item["explanationVersion"]}]);
         assert_eq!(offline_status(&db, &versions)?, json!({"stale":[]}));
@@ -971,6 +1007,7 @@ mod tests {
         let late_id = "bf3f594f-7cbf-4105-908d-41dd45f37541";
         let mut late_upload = batch.clone();
         late_upload[0]["id"] = json!(late_id);
+        late_upload[0]["hinted"] = json!(true);
         assert_eq!(
             offline_sync(&db, &late_upload)?,
             json!({"accepted":[late_id],"stale":[late_id]})
@@ -981,6 +1018,12 @@ mod tests {
             |r| r.get(0),
         )?;
         assert!(correct, "An old pack must be graded with its original key");
+        let hinted: bool = db.query_row(
+            "SELECT hinted FROM study_attempt WHERE id=?",
+            [late_id],
+            |r| r.get(0),
+        )?;
+        assert!(hinted);
         batch[0]["choice"] = json!("N");
         assert!(offline_sync(&db, &batch).is_err());
         let count: i64 =
@@ -1000,6 +1043,10 @@ mod tests {
         let mut older = original.clone();
         let session = &mut older["tables"]["study_session"][0];
         session.as_object_mut().unwrap().remove("media_started");
+        older["tables"]["study_item"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("hinted");
         let target = fixture()?;
         restore(&target, &older)?;
         assert_eq!(backup(&target)?["tables"], original["tables"]);

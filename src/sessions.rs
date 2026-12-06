@@ -41,6 +41,130 @@ pub fn media_type(name: &str) -> &'static str {
     }
 }
 
+pub fn study_hint(q: &Value, explanation: &Value) -> String {
+    let topic = topic_hint(q);
+    if explanation["rev"] != q["rev"]
+        || !matches!(
+            explanation["status"].as_str(),
+            Some("source_checked" | "human_reviewed")
+        )
+    {
+        return topic.to_owned();
+    }
+    let mut parts = Vec::new();
+    if media_type(q["media"].as_str().unwrap_or_default()) == "video"
+        && let Some(seconds) = explanation["timestamp_seconds"].as_f64()
+        && seconds >= 0.0
+        && seconds * 1000.0 < q["durationMs"].as_f64().unwrap_or_default()
+    {
+        let tenth = (seconds * 10.0).round() as u64;
+        let mut stamp = format!("{}:{:02}", tenth / 600, tenth / 10 % 60);
+        if !tenth.is_multiple_of(10) {
+            stamp.push_str(&format!(",{}", tenth % 10));
+        }
+        parts.push(format!("Przyjrzyj się sytuacji w chwili {stamp} nagrania."));
+    }
+    parts.push(topic.to_owned());
+    if let Some(reference) = crate::editorial::hint_reference(explanation) {
+        parts.push(reference);
+    }
+    parts.join(" ")
+}
+
+fn topic_hint(q: &Value) -> &'static str {
+    match q["topic"].as_str().unwrap_or_default() {
+        "Manewry" => {
+            "Nazwij dokładnie wykonywany manewr. Sprawdź, kto zmienia kierunek lub pas ruchu i gdzie znajdują się pozostali uczestnicy."
+        }
+        "Skrzyżowania i pierwszeństwo" => {
+            "Prześledź tor jazdy każdego uczestnika. Sprawdź, co reguluje ruch w miejscu, w którym ich drogi się przecinają."
+        }
+        "Piesi i rowerzyści" => {
+            "Ustal, gdzie znajduje się pieszy lub rowerzysta względem jezdni i w którą stronę się porusza."
+        }
+        "Znaki drogowe" => {
+            "Przyjrzyj się kształtowi znaku, symbolowi i ewentualnej tabliczce. Kogo i jakiego odcinka drogi dotyczy oznaczenie?"
+        }
+        "Prędkość, odstęp i hamowanie" => {
+            "Czy pytanie dotyczy prędkości, odstępu czy drogi zatrzymania? Sprawdź, jakie warunki jazdy podano."
+        }
+        "Zatrzymanie i postój" => {
+            "Ustal miejsce i przyczynę unieruchomienia pojazdu. Czy wynika ono z sytuacji w ruchu, czy z decyzji kierowcy?"
+        }
+        "Przejazdy kolejowe" => {
+            "Sprawdź oznakowanie przejazdu, widoczność torów oraz położenie pojazdu względem przejazdu."
+        }
+        "Oznakowanie poziome" => {
+            "Prześledź linie i strzałki na pasie kierowcy. Sprawdź, którą stroną linii przebiega planowany tor jazdy."
+        }
+        "Stan techniczny i wyposażenie" => {
+            "Ustal, którego elementu pojazdu dotyczy pytanie. Przypomnij sobie jego funkcję i warunki jego działania."
+        }
+        "Światła i widoczność" => {
+            "Sprawdź porę dnia, przejrzystość powietrza i położenie innych uczestników. Których świateł dotyczy pytanie?"
+        }
+        "Sygnalizacja i kierowanie ruchem" => {
+            "Ustal, do którego kierunku ruchu odnosi się sygnał. Zwróć uwagę na kształt sygnalizatora lub gest osoby kierującej ruchem."
+        }
+        "Pierwsza pomoc i zdarzenia" => {
+            "Wskaż informacje o miejscu zdarzenia i stanie poszkodowanego. O który etap udzielania pomocy pyta zadanie?"
+        }
+        "Pasażerowie i ładunek" => {
+            "Ustal, kogo lub co przewozi pojazd. Sprawdź miejsce przewozu i sposób zabezpieczenia opisany w pytaniu."
+        }
+        "Obowiązki i uprawnienia kierowcy" => {
+            "Ustal, czy pytanie dotyczy kierowcy, właściciela pojazdu czy organu kontroli. Zwróć uwagę na moment powstania obowiązku."
+        }
+        "Ostrożność i sygnały ostrzegawcze" => {
+            "Wskaż źródło zagrożenia i uczestnika, którego dotyczy. Jakie ostrzeżenie rozważa kierowca?"
+        }
+        "Pogoda i przyczepność" => {
+            "Zwróć uwagę na stan nawierzchni. Jak podane warunki zmieniają przyczepność i widoczność?"
+        }
+        "Zajmowanie pasa ruchu" => {
+            "Prześledź od początku pas, którym jedzie pojazd. Gdzie prowadzą jego linie i strzałki?"
+        }
+        "Tramwaje" => {
+            "Prześledź przebieg torów i tor jazdy samochodu. Sprawdź, czy w sytuacji opisano również przystanek lub pasażerów."
+        }
+        "Autostrady i tunele" => {
+            "Sprawdź, jaki odcinek drogi wskazano i gdzie dokładnie znajduje się pojazd. Którego zachowania dotyczy pytanie?"
+        }
+        "Technika kierowania" => {
+            "Rozbij opisaną czynność na etapy. Ustal, jaki ma być efekt działania kierowcy na tym etapie."
+        }
+        "Pojazdy uprzywilejowane" => {
+            "Sprawdź sygnały wysyłane przez pojazd i kierunek, z którego nadjeżdża. Gdzie jest względem pozostałych uczestników?"
+        }
+        "Kondycja i koncentracja kierowcy" => {
+            "Który czynnik opisany w pytaniu wpływa na uwagę, ocenę sytuacji lub czas reakcji kierowcy?"
+        }
+        "Holowanie i przyczepy" => {
+            "Rozróżnij pojazd ciągnący od ciągniętego. Sprawdź, którego z nich oraz jakiego połączenia dotyczy pytanie."
+        }
+        "Autobus na przystanku" => {
+            "Zwróć uwagę na położenie autobusu i jego sygnały. Gdzie znajduje się przystanek względem jezdni?"
+        }
+        "Ekonomiczna jazda" => {
+            "Porównaj opisane sposoby jazdy pod kątem zmian prędkości, obrotów silnika i potrzeby hamowania."
+        }
+        _ => match media_type(q["media"].as_str().unwrap_or_default()) {
+            "video" => {
+                "Porównaj początek i koniec nagrania. Która zmiana w sytuacji na drodze ma znaczenie dla pytania?"
+            }
+            "image" => {
+                "Odszukaj na zdjęciu element wymieniony w pytaniu. Sprawdź jego położenie względem pojazdu."
+            }
+            _ if q["kind"] == "ABC" => {
+                "Porównaj warunki podane w każdej odpowiedzi z treścią pytania. Który szczegół odróżnia te sytuacje?"
+            }
+            _ => {
+                "Wyodrębnij czynność i warunek wskazany w pytaniu. Czy chodzi o obowiązek, możliwość czy zakaz?"
+            }
+        },
+    }
+}
+
 fn options(q: &Value) -> Result<Value> {
     match &q["options"] {
         Value::String(raw) => Ok(serde_json::from_str(raw)?),
@@ -261,6 +385,7 @@ struct Item {
     confidence: String,
     opened: Option<i64>,
     submitted: Option<i64>,
+    hinted: i64,
 }
 
 impl Item {
@@ -281,7 +406,7 @@ impl Item {
         db.execute(
             "INSERT OR IGNORE INTO study_attempt
             (id,sid,round,pos,qid,rev,choice,correct,at,time_ms,confidence,mode,hinted)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0)",
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
             params![
                 format!("{}/{}/{}", self.sid, self.round, self.pos),
                 self.sid,
@@ -294,7 +419,8 @@ impl Item {
                 at,
                 at.saturating_sub(self.opened.unwrap_or(at)).max(0),
                 self.confidence,
-                json!(mode).as_str()
+                json!(mode).as_str(),
+                self.hinted
             ],
         )?;
         Ok(())
@@ -552,6 +678,10 @@ impl Session {
         playback_rate(&self.config["playbackRate"]).unwrap_or(1.0)
     }
 
+    fn hints_enabled(&self) -> bool {
+        self.mode != Mode::Exam && self.config["autoHints"] == true
+    }
+
     fn set_video_clock(&mut self, q: &Value, start: i64, rate: f64) {
         let duration = q["durationMs"]
             .as_i64()
@@ -584,6 +714,23 @@ impl Session {
             self.open_question(db, &q, now)?;
         }
         match (b["action"].as_str(), self.phase) {
+            (Some("hintShown"), phase) => {
+                if !self.hints_enabled() || i.hinted != 0 || self.status != Status::Active {
+                    return Ok(false);
+                }
+                if phase != Phase::Answer
+                    && !(phase == Phase::Loading
+                        && b["beforeVideo"] == true
+                        && media_type(q["media"].as_str().unwrap_or_default()) == "video"
+                        && public_question(db, &q, false)?["mediaReady"] == true)
+                {
+                    return Ok(false);
+                }
+                db.execute(
+                    "UPDATE study_item SET hinted=1 WHERE sid=? AND round=? AND pos=?",
+                    params![self.id, self.round, self.pos],
+                )?;
+            }
             (Some("playbackRate"), _) => {
                 if self.status != Status::Active
                     || media_type(q["media"].as_str().unwrap_or_default()) != "video"
@@ -673,8 +820,9 @@ impl Session {
                     matches!(confidence, "" | "sure" | "uncertain" | "guess"),
                     "Nieprawidłowa ocena pewności."
                 );
-                db.execute("UPDATE study_item SET selected=?,confidence=? WHERE sid=? AND round=? AND pos=?",
-                    params![selected.as_str(),if exam {""} else {confidence},self.id,self.round,self.pos])?;
+                let hinted = self.hints_enabled() && action == "submit" && b["hinted"] == true;
+                db.execute("UPDATE study_item SET selected=?,confidence=?,hinted=MAX(hinted,?) WHERE sid=? AND round=? AND pos=?",
+                    params![selected.as_str(),if exam {""} else {confidence},hinted,self.id,self.round,self.pos])?;
                 if action == "submit" {
                     self.submit(db, now)?;
                 }
@@ -735,13 +883,22 @@ impl Session {
             let i = self.item(db)?;
             let q = i.question()?;
             v["question"] = public_question(db, &q, self.mode == Mode::Exam)?;
+            let editorial = if self.hints_enabled() || self.phase == Phase::Feedback {
+                explanation(db, &q)?
+            } else {
+                Value::Null
+            };
+            if self.hints_enabled() {
+                v["question"]["hint"] = json!(study_hint(&q, &editorial));
+                v["hinted"] = json!(i.hinted != 0);
+            }
             v["selected"] = json!(i.selected);
             if self.phase == Phase::Media {
                 v["mediaStartedAt"] = json!(self.media_started);
             }
             if self.phase == Phase::Feedback {
                 v["feedback"] = json!({"selected":i.selected,"answer":q["answer"],"correct":i.correct(&q),
-                    "explanation":explanation(db,&q)?});
+                    "explanation":editorial});
             }
         }
         Ok(v)
