@@ -3,10 +3,8 @@
 import argparse
 import base64
 from collections import Counter, defaultdict
-import hashlib
 import json
 import math
-from pathlib import Path
 import re
 import sqlite3
 import subprocess
@@ -23,6 +21,21 @@ STOPS = set(
 SCHEMA = """CREATE TABLE IF NOT EXISTS editorial_work(
  id INTEGER, rev TEXT, evidence TEXT NOT NULL, candidate TEXT, state TEXT DEFAULT 'awaiting',
  reason TEXT DEFAULT '', seconds REAL DEFAULT 0, model TEXT, processed TEXT, PRIMARY KEY(id,rev))"""
+
+
+def init_work(db):
+    db.execute(SCHEMA)
+    db.execute("""CREATE TABLE IF NOT EXISTS editorial_trials(
+        seq INTEGER PRIMARY KEY, id INTEGER NOT NULL, rev TEXT NOT NULL, model TEXT,
+        processed TEXT NOT NULL, seconds REAL NOT NULL, evidence TEXT,
+        candidate TEXT, state TEXT NOT NULL, reason TEXT NOT NULL)""")
+    # Stare próby poprzedzały zamrażanie zestawu źródeł. Zostaw ich oryginalną
+    # odpowiedź i rzeczywisty czas, bez przypisywania im późniejszych fragmentów.
+    db.execute("""INSERT INTO editorial_trials(id,rev,model,processed,seconds,evidence,candidate,state,reason)
+        SELECT w.id,w.rev,w.model,w.processed,w.seconds,NULL,w.candidate,w.state,w.reason
+        FROM editorial_work w WHERE w.processed IS NOT NULL AND NOT EXISTS
+        (SELECT 1 FROM editorial_trials t WHERE t.id=w.id AND t.rev=w.rev)""")
+    db.commit()
 
 
 def words(text):
@@ -57,7 +70,7 @@ def prepare(db):
                 break
         db.execute(
             """INSERT INTO editorial_work(id,rev,evidence) VALUES(?,?,?)
-         ON CONFLICT(id,rev) DO UPDATE SET evidence=excluded.evidence""",
+         ON CONFLICT(id,rev) DO UPDATE SET evidence=excluded.evidence WHERE editorial_work.processed IS NULL""",
             (q["id"], q["rev"], encode(picks)),
         )
     db.commit()
@@ -217,20 +230,31 @@ def process(db, limit, model, ids, retry):
         sources = json.loads(q["evidence"])
         try:
             candidate, state, reason = draft(q, sources, model)
-        except (ValueError, KeyError, subprocess.SubprocessError) as err:
+        except (ValueError, KeyError, TypeError, subprocess.SubprocessError) as err:
             candidate, state, reason = None, "needs_review", str(err)
+        elapsed = time.monotonic() - start
+        timestamp = now()
+        output = encode(candidate)
         db.execute(
-            "UPDATE editorial_work SET candidate=?,state=?,reason=?,seconds=?,model=?,processed=? WHERE id=? AND rev=?",
+            """INSERT INTO editorial_trials
+                      (id,rev,model,processed,seconds,evidence,candidate,state,reason)
+                      VALUES(?,?,?,?,?,?,?,?,?)""",
             (
-                encode(candidate),
-                state,
-                reason,
-                time.monotonic() - start,
-                model,
-                now(),
                 q["id"],
                 q["rev"],
+                model,
+                timestamp,
+                elapsed,
+                q["evidence"],
+                output,
+                state,
+                reason,
             ),
+        )
+        db.execute(
+            """UPDATE editorial_work SET candidate=?,state=?,reason=?,seconds=?,
+                      model=?,processed=? WHERE id=? AND rev=?""",
+            (output, state, reason, elapsed, model, timestamp, q["id"], q["rev"]),
         )
         db.commit()
         count += 1
@@ -247,7 +271,7 @@ def main():
     args = parser.parse_args()
     with sqlite3.connect(DATA / "prawko.sqlite", timeout=60) as db:
         db.row_factory = sqlite3.Row
-        db.execute(SCHEMA)
+        init_work(db)
         if args.action == "prepare":
             prepare(db)
         if args.action == "draft":
@@ -258,13 +282,22 @@ def main():
             ):
                 print(encode(dict(row)))
             return
+        statuses = dict(
+            db.execute("""SELECT state,count(*) FROM editorial_work
+                                      JOIN questions USING(id,rev) WHERE active GROUP BY state""")
+        )
+        trials, seconds = db.execute(
+            "SELECT COUNT(*),COALESCE(SUM(seconds),0) FROM editorial_trials"
+        ).fetchone()
         print(
             encode(
-                dict(
-                    db.execute(
-                        "SELECT state,count(*) FROM editorial_work JOIN questions USING(id,rev) WHERE active GROUP BY state"
-                    )
-                )
+                {
+                    "questions": sum(statuses.values()),
+                    "states": statuses,
+                    "model_trials": trials,
+                    "model_seconds": round(seconds, 2),
+                    "paid_cost_pln": 0,
+                }
             )
         )
 

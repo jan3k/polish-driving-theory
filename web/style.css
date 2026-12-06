@@ -1629,3 +1629,66 @@ pre {
 .feedback [data-seek] {
   margin-top: 12px;
 }
+
+.editor-search,
+.editor-pair {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.editor-search label {
+  max-width: 22rem;
+  flex: 1;
+}
+.editor-group {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.editor-group legend {
+  font-weight: 650;
+  padding: 0 6px;
+}
+.editor-pair > label {
+  flex: 1;
+  min-width: 9rem;
+}
+.editor-options {
+  padding: 0;
+  list-style: none;
+}
+.editor-options li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.editor-options li > b {
+  display: inline-block;
+  min-width: 1.75rem;
+}
+.editor-question code,
+.evidence code {
+  overflow-wrap: anywhere;
+  font-size: 0.81em;
+}
+.editor-more > label {
+  margin-top: 12px;
+}
+.evidence {
+  border-top: 1px solid var(--line);
+  padding: 11px 0;
+}
+#editor-workspace blockquote {
+  margin: 12px 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--line);
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.editor-question h3 {
+  margin-top: 22px;
+}

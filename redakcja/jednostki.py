@@ -10,7 +10,18 @@ TOKEN = re.compile(r"(art\.|§|ust\.|pkt|lit\.|paragraf|\d+[a-z]*|\b[a-z]\b)", r
 
 @lru_cache(maxsize=24)
 def sections(text):
-    starts = list(ARTICLE.finditer(text))
+    starts = []
+    offset = 0
+    quote_depth = 0
+    for line in text.splitlines(keepends=True):
+        if not quote_depth:
+            match = ARTICLE.match(text, offset)
+            if match:
+                starts.append(match)
+        # Paragraf zapisany wewnątrz przytoczonego nowego brzmienia
+        # przepisu należy do cytatu, a nie do struktury aktu zmieniającego.
+        quote_depth = max(0, quote_depth + line.count("„") - line.count("”"))
+        offset += len(line)
     result = {}
     for ix, match in enumerate(starts):
         key = (match[1].casefold(), match[2])
