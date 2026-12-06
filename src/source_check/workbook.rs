@@ -30,7 +30,7 @@ impl Record<'_> {
             .unwrap_or_default()
     }
 
-    fn revision(&self, id: i64, assets: &HashMap<String, String>) -> Result<String> {
+    fn question(&self, id: i64, assets: &HashMap<String, String>, raw: &Value) -> Result<Value> {
         let answer = self.get("Poprawna odp").trim().to_uppercase();
         let kind = match answer.as_str() {
             "T" | "N" => "TN",
@@ -74,17 +74,58 @@ impl Record<'_> {
             "id":id,"text":self.get("Pytanie"),"options":options,"answer":answer,"scope":scope,
             "points":points,"kind":kind,"media":media,"mediaFingerprint":assets.get(&media).map(String::as_str).unwrap_or("")
         });
-        q.sort_all_objects();
-        Ok(format!("{:x}", Sha256::digest(serde_json::to_vec(&q)?)))
+        let mut canonical = q.clone();
+        canonical.sort_all_objects();
+        q["rev"] = json!(format!(
+            "{:x}",
+            Sha256::digest(serde_json::to_vec(&canonical)?)
+        ));
+        q["issue"] = json!(if (scope == "basic") != (kind == "TN") {
+            "Niespójność zakresu i formatu odpowiedzi w katalogu MI."
+        } else {
+            ""
+        });
+        q["officialScopeRaw"] = json!(self.get("Zakres struktury"));
+        q["raw"] = raw.clone();
+        Ok(q)
     }
 }
 
-pub(super) fn revisions(
-    payload: &[u8],
-    assets: &HashMap<String, String>,
-) -> Result<BTreeMap<i64, String>> {
+pub(crate) struct Catalog {
+    pub rows: Vec<(String, i64, Value)>,
+    pub questions: BTreeMap<i64, Value>,
+    pub counts: BTreeMap<String, usize>,
+}
+impl Catalog {
+    pub fn revisions(&self) -> BTreeMap<i64, String> {
+        self.questions
+            .iter()
+            .map(|(id, q)| (*id, q["rev"].as_str().unwrap().to_owned()))
+            .collect()
+    }
+}
+
+fn cell_value(cell: Option<&Data>) -> Value {
+    match cell {
+        None | Some(Data::Empty) => Value::Null,
+        Some(Data::Int(v)) => json!(v),
+        Some(Data::Float(v))
+            if v.is_finite() && v.fract() == 0.0 && v.abs() < (1u64 << 53) as f64 =>
+        {
+            json!(*v as i64)
+        }
+        Some(Data::Float(v)) => json!(v),
+        Some(v) => json!(v.to_string()),
+    }
+}
+
+pub(crate) fn read(payload: &[u8], assets: &HashMap<String, String>) -> Result<Catalog> {
     let mut book = Xlsx::new(Cursor::new(payload)).context("Nie można odczytać katalogu XLSX.")?;
-    let mut incoming = BTreeMap::new();
+    let mut result = Catalog {
+        rows: Vec::new(),
+        questions: BTreeMap::new(),
+        counts: BTreeMap::new(),
+    };
     for sheet in ["katalog", "W trakcie weryfikacji"] {
         if sheet != "katalog" && !book.sheet_names().iter().any(|name| name == sheet) {
             continue;
@@ -123,6 +164,7 @@ pub(super) fn revisions(
                         .any(|k| k != "Lp" && !record.get(k).is_empty()),
                     "Niekompletny wiersz w {sheet}"
                 );
+                *result.counts.entry(format!("{sheet}_empty")).or_default() += 1;
                 continue;
             }
             ensure!(
@@ -138,26 +180,37 @@ pub(super) fn revisions(
                 "Niepoprawny numer pytania {number}"
             );
             ensure!(seen.insert(id), "Powtórzony numer {id} w {sheet}");
-            if sheet == "katalog"
-                && record
-                    .get("Kategorie")
-                    .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
-                    .any(|token| token.eq_ignore_ascii_case("B"))
+            let mut raw = Value::Object(
+                columns
+                    .iter()
+                    .map(|(name, index)| (name.clone(), cell_value(cells.get(*index))))
+                    .collect(),
+            );
+            raw.sort_all_objects();
+            *result.counts.entry(sheet.to_owned()).or_default() += 1;
+            if record
+                .get("Kategorie")
+                .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
+                .any(|token| token.eq_ignore_ascii_case("B"))
             {
-                incoming.insert(
-                    id,
-                    record
-                        .revision(id, assets)
-                        .with_context(|| format!("ID {id}"))?,
-                );
+                *result.counts.entry(format!("{sheet}_B")).or_default() += 1;
+                if sheet == "katalog" {
+                    result.questions.insert(
+                        id,
+                        record
+                            .question(id, assets, &raw)
+                            .with_context(|| format!("ID {id}"))?,
+                    );
+                }
             }
+            result.rows.push((sheet.to_owned(), id, raw));
         }
     }
-    ensure!(!incoming.is_empty(), "Brak aktywnych pytań B");
-    Ok(incoming)
+    ensure!(!result.questions.is_empty(), "Brak aktywnych pytań B");
+    Ok(result)
 }
 
-pub(super) fn differences(
+pub(crate) fn differences(
     published: &BTreeMap<i64, (String, bool)>,
     incoming: &BTreeMap<i64, String>,
 ) -> Value {

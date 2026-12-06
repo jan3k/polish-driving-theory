@@ -1,4 +1,6 @@
-mod workbook;
+pub(crate) mod workbook;
+
+use crate::files::atomic_write;
 
 use anyhow::{Context, Result, bail, ensure};
 use chrono::{SecondsFormat, Utc};
@@ -11,13 +13,14 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, HashMap},
     fs::{self, OpenOptions},
-    io::{ErrorKind, Write},
+    io::ErrorKind,
     path::Path,
     process::Command,
     sync::LazyLock,
     time::Duration,
 };
 use url::Url;
+#[cfg(test)]
 use uuid::Uuid;
 
 const PAGES: [&str; 2] = [
@@ -28,6 +31,34 @@ const MAX_XLSX: usize = 32 * 1024 * 1024;
 static PART_TWO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"cz\.?\s*2").unwrap());
 static RELEASE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)(0[1-9]|1[0-2])(20\d\d)\.xlsx$").unwrap());
+
+#[derive(Clone, Copy)]
+pub(crate) enum ArchiveOrigin {
+    Ministry,
+    UserProvided,
+}
+
+impl ArchiveOrigin {
+    fn check(self, url: &Url) -> Result<()> {
+        match self {
+            Self::Ministry => approved_url(url),
+            Self::UserProvided => {
+                ensure!(
+                    matches!(url.scheme(), "http" | "https") && url.host_str().is_some(),
+                    "Expected an HTTP(S) archive URL"
+                );
+                Ok(())
+            }
+        }
+    }
+
+    fn protocols(self) -> &'static str {
+        match self {
+            Self::Ministry => "=https",
+            Self::UserProvided => "=http,https",
+        }
+    }
+}
 
 fn approved_url(url: &Url) -> Result<()> {
     ensure!(
@@ -42,13 +73,60 @@ fn approved_url(url: &Url) -> Result<()> {
 }
 
 struct Response {
+    status: u16,
     headers: HashMap<String, String>,
     body: Vec<u8>,
 }
 fn fetch(url: &str, head: bool, max: usize) -> Result<Response> {
+    fetch_headers(url, head, max, &[], ArchiveOrigin::Ministry)
+}
+
+pub(crate) fn fetch_range(
+    url: &str,
+    low: u64,
+    high: u64,
+    total: u64,
+    validator: Option<&str>,
+    origin: ArchiveOrigin,
+) -> Result<Vec<u8>> {
+    let count = usize::try_from(high - low + 1)?;
+    let mut headers = vec![
+        format!("Range: bytes={low}-{high}"),
+        "Accept-Encoding: identity".to_owned(),
+    ];
+    if let Some(value) = validator {
+        ensure!(!value.contains(['\n', '\r']), "Invalid archive validator");
+        headers.push(format!("If-Range: {value}"));
+    }
+    fetch_headers(url, false, count, &headers, origin)?.range_body(low, high, total)
+}
+
+impl Response {
+    fn range_body(self, low: u64, high: u64, total: u64) -> Result<Vec<u8>> {
+        ensure!(
+            self.status == 206
+                && self.headers.get("content-range")
+                    == Some(&format!("bytes {low}-{high}/{total}")),
+            "Unexpected archive byte range"
+        );
+        ensure!(
+            self.body.len() as u64 == high - low + 1,
+            "Incomplete archive byte range"
+        );
+        Ok(self.body)
+    }
+}
+
+fn fetch_headers(
+    url: &str,
+    head: bool,
+    max: usize,
+    headers: &[String],
+    origin: ArchiveOrigin,
+) -> Result<Response> {
     let mut address = Url::parse(url)?;
     for _ in 0..6 {
-        approved_url(&address)?;
+        origin.check(&address)?;
         let mut cmd = Command::new("curl");
         cmd.args([
             "--disable",
@@ -57,12 +135,18 @@ fn fetch(url: &str, head: bool, max: usize) -> Result<Response> {
             "--include",
             "--suppress-connect-headers",
             "--proto",
-            "=https",
+            origin.protocols(),
             "--connect-timeout",
             "15",
-            "--max-time",
-            if head { "30" } else { "45" },
         ]);
+        if headers.is_empty() {
+            cmd.args(["--max-time", if head { "30" } else { "45" }]);
+        } else {
+            cmd.args(["--speed-limit", "1", "--speed-time", "80"]);
+        }
+        for header in headers {
+            cmd.arg("--header").arg(header);
+        }
         if head {
             cmd.arg("--head");
         } else {
@@ -112,6 +196,7 @@ fn fetch(url: &str, head: bool, max: usize) -> Result<Response> {
             );
             ensure!(wire.len() <= max, "Zbyt duża odpowiedź z serwera MI.");
             return Ok(Response {
+                status: code,
                 headers,
                 body: wire.to_vec(),
             });
@@ -189,7 +274,10 @@ fn filename(disposition: &str) -> Option<String> {
     fallback
 }
 fn metadata(url: &str) -> Result<Value> {
-    let h = fetch(url, true, 0)?.headers;
+    archive_metadata(url, ArchiveOrigin::Ministry)
+}
+pub(crate) fn archive_metadata(url: &str, origin: ArchiveOrigin) -> Result<Value> {
+    let h = fetch_headers(url, true, 0, &[], origin)?.headers;
     let size = h
         .get("content-length")
         .context("Brak długości pliku MI.")?
@@ -200,24 +288,6 @@ fn metadata(url: &str) -> Result<Value> {
 }
 fn stamp() -> String {
     Utc::now().to_rfc3339_opts(SecondsFormat::Micros, false)
-}
-
-fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
-    let temp = path.with_file_name(format!(".source-check-{}.tmp", Uuid::new_v4()));
-    let mut file = OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .open(&temp)?;
-    let result = (|| -> Result<()> {
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        fs::rename(&temp, path)?;
-        Ok(())
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(temp);
-    }
-    result
 }
 
 #[derive(Default)]
@@ -235,6 +305,14 @@ fn publication(data: &Path) -> Result<Publication> {
     let mut db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     db.busy_timeout(Duration::from_secs(30))?;
     let tx = db.transaction()?;
+    let has_catalog: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='catalog_state' AND type='table')",
+        [],
+        |r| r.get(0),
+    )?;
+    if !has_catalog {
+        return Ok(Publication::default());
+    }
     let release: Option<(String, String)> = tx
         .query_row(
             "SELECT catalog_sha,meta FROM source_releases JOIN catalog_state USING(stamp)",
@@ -300,7 +378,7 @@ fn inspect(data: &Path, state: &mut Value) -> Result<()> {
     let published = publication(data)?;
     catalog["changed"] = json!(published.sha.as_deref() != Some(&digest));
     catalog["sha256"] = json!(digest);
-    let incoming = workbook::revisions(&payload, &published.assets)?;
+    let incoming = workbook::read(&payload, &published.assets)?.revisions();
     let diff = workbook::differences(&published.questions, &incoming);
     let mut archives = Vec::new();
     let mut alternatives = Vec::new();
@@ -375,6 +453,48 @@ mod tests {
         assert!(discover(page, &markup.replace("/cat", "https://example.com/cat")).is_err());
         assert!(discover(page, &format!("{markup}<a href='/other'>Katalog xlsx</a>")).is_err());
         assert!(discover(page, &markup.replace("cz.", "")).is_err());
+    }
+
+    #[test]
+    fn rejects_complete_shifted_and_truncated_range_responses() -> Result<()> {
+        let response = |status, range: &str, body: &[u8]| Response {
+            status,
+            headers: HashMap::from([("content-range".to_owned(), range.to_owned())]),
+            body: body.to_vec(),
+        };
+        assert!(
+            response(200, "bytes 0-3/8", b"abcd")
+                .range_body(0, 3, 8)
+                .is_err()
+        );
+        assert!(
+            response(206, "bytes 1-4/8", b"abcd")
+                .range_body(0, 3, 8)
+                .is_err()
+        );
+        assert!(
+            response(206, "bytes 0-3/8", b"abc")
+                .range_body(0, 3, 8)
+                .is_err()
+        );
+        assert_eq!(
+            response(206, "bytes 0-3/8", b"abcd").range_body(0, 3, 8)?,
+            b"abcd"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn precreated_database_has_no_published_release() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("driving-theory-fresh-db-{}", Uuid::new_v4()));
+        fs::create_dir(&dir)?;
+        let db = Connection::open(dir.join("prawko.sqlite"))?;
+        db.execute_batch("CREATE TABLE study_setting(k TEXT PRIMARY KEY, v TEXT)")?;
+        drop(db);
+        let state = publication(&dir)?;
+        fs::remove_dir_all(dir)?;
+        assert!(state.sha.is_none() && state.questions.is_empty() && state.assets.is_empty());
+        Ok(())
     }
 
     #[test]
