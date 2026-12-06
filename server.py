@@ -99,6 +99,58 @@ def info(db, report):
     }
 
 
+def review_question(db, qid):
+    from learning import public_question
+
+    row = db.execute(
+        """SELECT q.*, a.fingerprint AS asset_version, a.sha256 AS media_hash
+                        FROM questions q LEFT JOIN assets a ON a.name=q.media
+                        WHERE q.id=? AND q.active=1""",
+        (qid,),
+    ).fetchone()
+    if not row:
+        raise LookupError("Nie znaleziono aktywnego pytania o tym numerze.")
+    record = dict(row)
+    q = public_question(db, record)
+    q.update(answer=record["answer"], mediaSha256=record["media_hash"])
+    work = {"state": "awaiting", "reason": "", "candidate": None, "evidence": []}
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='editorial_work'").fetchone():
+        checkpoint = db.execute(
+            """SELECT state,reason,candidate,evidence FROM editorial_work
+                                   WHERE id=? AND rev=?""",
+            (qid, record["rev"]),
+        ).fetchone()
+        if checkpoint:
+            work.update(
+                state=checkpoint["state"],
+                reason=checkpoint["reason"],
+                candidate=json.loads(checkpoint["candidate"] or "null"),
+                evidence=json.loads(checkpoint["evidence"]),
+            )
+    if (
+        work["candidate"]
+        and db.execute(
+            "SELECT 1 FROM sqlite_master WHERE name='editorial_trials'"
+        ).fetchone()
+    ):
+        attempt = db.execute(
+            """SELECT evidence FROM editorial_trials WHERE id=? AND rev=?
+                                ORDER BY seq DESC LIMIT 1""",
+            (qid, record["rev"]),
+        ).fetchone()
+        if attempt and attempt[0]:
+            work["evidence"] = json.loads(attempt[0])
+        else:
+            work["reason"] += (
+                " Archiwalna próba bez zapisanej listy źródeł. Sprawdź propozycje źródeł od początku."
+            )
+    return {
+        "question": q,
+        "explanation": editorial.explanation(db, qid, record["rev"]),
+        "work": work,
+    }
+
+
 def byte_range(header, size):
     if not header:
         return 0, size - 1
@@ -241,6 +293,8 @@ class Handler(BaseHTTPRequestHandler):
                             )
                         ],
                     }
+                elif path == "/api/admin/question" and method == "GET":
+                    result = review_question(db, int(query.get("id", "")))
                 elif path == "/api/admin/queue" and method == "GET":
                     result = editorial.coverage(db, detailed=True)
                 elif path == "/api/admin/check" and method == "POST":

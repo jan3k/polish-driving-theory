@@ -96,6 +96,8 @@ def check_law_sources(db):
                     "changes": sorted(changes),
                     "inForce": data.get("inForce"),
                 }
+            if document_extension(url) == "pdf" and not raw.startswith(b"%PDF"):
+                raise ValueError("Serwis zwrócił inny materiał niż dokument PDF.")
             digest = hashlib.sha256(raw).hexdigest()
             event = {"url": url, "sha256": digest}
             if document_extension(url) == "html" and any(

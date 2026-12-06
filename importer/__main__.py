@@ -66,6 +66,9 @@ def stage_release(folder, xlsx, zips, meta, workers):
             for i, proof in enumerate(archives)
         ],
     )
+    for path, record in zip(zips, meta["archives"]):
+        if path.is_relative_to(folder):
+            record["cache_path"] = str(path.relative_to(folder))
     base = sha(xlsx)
     key = hashlib.sha256(
         js([base, [a["sha256"] for a in archives]]).encode()
@@ -119,7 +122,9 @@ def sync(folder, workers):
         keys = ("url", "etag", "modified", "bytes", "filename")
         meta = {k: remote.get(k) for k in keys}
         saved = Path(str(target) + ".download.json")
-        if not saved.exists() or json.loads(saved.read_text())["meta"] != meta:
+        if (saved.exists() and json.loads(saved.read_text())["meta"] != meta) or (
+            target.exists() and not saved.exists()
+        ):
             key = hashlib.sha256(js(meta).encode()).hexdigest()[:20]
             target = folder / "cache" / f"mi{i}-{key}.zip"
         load(meta["url"], target)

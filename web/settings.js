@@ -13,6 +13,7 @@ import {
   tell,
   linkSource,
 } from "./common.js";
+import { lookupForm, bindLookup } from "./editor.js";
 import { statuses } from "./session.js";
 let token = "";
 export function theme() {
@@ -125,9 +126,11 @@ export async function admin(ctx) {
       "Import, kontrola źródeł i redakcja opracowań.",
     ) +
     `<div class="actions"><button id="check-source" class="button primary">Sprawdź aktualizację</button><button id="queue" class="button secondary">Pobierz kolejkę opracowań</button><button id="logout" class="link-button">Zablokuj panel</button></div><div id="check-result"></div>
- <div class="settings-grid block"><form id="edit-topic" class="panel form-stack"><h2>Korekta tematu</h2><label>Numer pytania<input name="id" type="number" required min="1"></label><label>Rewizja pytania<input name="rev" required></label><label>Główny temat<input name="topic" required></label><button class="button primary">Zapisz temat</button></form>
- <form id="edit-explanation" class="panel form-stack"><h2>Zapis opracowania</h2><label>Rekord JSON uzupełniony zgodnie z formatem redakcji<textarea rows="6" name="record" required></textarea></label><button class="button primary">Zapisz opracowanie</button></form></div>
+ ${lookupForm}
+ <details class="panel block"><summary>Korekta tematu i import gotowego rekordu JSON</summary><div class="settings-grid block"><form id="edit-topic" class="panel form-stack"><h2>Korekta tematu</h2><label>Numer pytania<input name="id" type="number" required min="1"></label><label>Rewizja pytania<input name="rev" required></label><label>Główny temat<input name="topic" required></label><button class="button primary">Zapisz temat</button></form>
+ <form id="edit-explanation" class="panel form-stack"><h2>Zapis opracowania</h2><label>Rekord JSON uzupełniony zgodnie z formatem redakcji<textarea rows="6" name="record" required></textarea></label><button class="button primary">Zapisz opracowanie</button></form></div></details>
  <details class="panel block"><summary>Pełny raport importu i mediów</summary><pre>${esc(JSON.stringify(report, null, 2))}</pre></details>`;
+  bindLookup(protectedApi);
   action(
     $("#check-source"),
     "click",
@@ -158,10 +161,9 @@ export async function admin(ctx) {
   });
   action($("#edit-explanation"), "submit", async (e) => {
     e.preventDefault();
-    await protectedApi(
-      "explanation",
-      JSON.parse(new FormData(e.target).get("record")),
-    );
+    const record = JSON.parse(new FormData(e.target).get("record"));
+    if (!confirm(`Zaimportować opracowanie pytania #${record.id}?`)) return;
+    await protectedApi("explanation", record);
     tell("Zapisano opracowanie.");
   });
   action($("#logout"), "click", () => {
