@@ -159,6 +159,8 @@ export async function checkExamVideo(page, { url, db }) {
   await expect(page.locator("#video-answer-mode")).toHaveCount(0);
   await expect(page.locator("#feedback-mode")).toHaveCount(0);
   await expect(page.locator("#media-box")).toBeHidden();
+  await page.keyboard.press("y");
+  await expect(page.locator("[data-choice]")).toHaveCount(0);
   await expectSpeed(page, 1);
   const media = page.locator("video");
   await media.evaluate(video => {
@@ -190,7 +192,9 @@ export async function checkExamVideo(page, { url, db }) {
   assert.ok(await media.evaluate(m => m.paused && !m.controls));
   await expect(page.locator(".feedback")).toHaveCount(0);
   await expect(page.locator("#feedback-mode, .answer.correct")).toHaveCount(0);
-  await page.locator("[data-choice]").first().click();
+  await page.keyboard.press("y");
+  await expect(page.locator('[data-choice="T"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".session-progress")).toContainText("Pytanie 1 z 32");
   await page.locator("#submit-choice").click();
   await expect(page.locator(".session-progress")).toContainText("Pytanie 2 z 32");
   await expect(page.locator("#feedback-mode, .feedback, .answer.correct")).toHaveCount(0);

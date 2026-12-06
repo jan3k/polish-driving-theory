@@ -10,6 +10,8 @@ import {
   api,
   tell,
   action,
+  answerShortcut,
+  bindAnswerShortcuts,
   busy,
   go,
   start,
@@ -238,6 +240,7 @@ function showResult(s) {
   renderPage(0);
 }
 export async function session(ctx) {
+  bindAnswerShortcuts(ctx);
   const path = "sessions/" + encodeURIComponent(ctx.id);
   let s,
     key = "",
@@ -575,8 +578,10 @@ export async function session(ctx) {
       q.options,
     )
       .map(
-        ([k, v]) =>
-          `<button type="button" class="answer ${s.selected === k ? "selected" : ""} ${feedback ? (feedback.answer === k ? "correct" : s.selected === k ? "incorrect" : "") : ""}" data-choice="${esc(k)}" aria-pressed="${s.selected === k}" ${feedback ? "disabled" : ""}><span class="answer-code">${q.kind === "TN" ? (k === "T" ? "T" : "N") : esc(k)}</span><span>${esc(q.kind === "TN" ? optionLabel(q, k) : v)}</span><span class="answer-dot" aria-hidden="true">${feedback && feedback.answer === k ? icon("check", 14) : feedback && s.selected === k ? icon("x", 14) : ""}</span></button>`,
+        ([k, v]) => {
+          const shortcut = answerShortcut(q.kind, k);
+          return `<button type="button" class="answer ${s.selected === k ? "selected" : ""} ${feedback ? (feedback.answer === k ? "correct" : s.selected === k ? "incorrect" : "") : ""}" data-choice="${esc(k)}" ${shortcut ? `aria-keyshortcuts="${shortcut}"` : ""} aria-pressed="${s.selected === k}" ${feedback ? "disabled" : ""}><span class="answer-code"${shortcut ? ' aria-hidden="true"' : ""}>${esc(shortcut || k)}</span><span>${esc(q.kind === "TN" ? optionLabel(q, k) : v)}</span><span class="answer-dot" aria-hidden="true">${feedback && feedback.answer === k ? icon("check", 14) : feedback && s.selected === k ? icon("x", 14) : ""}</span></button>`;
+        },
       )
       .join("")}</fieldset>`;
     if (!exam && !feedback)

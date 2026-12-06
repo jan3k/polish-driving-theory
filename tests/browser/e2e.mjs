@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 import { chromium, webkit, expect } from "@playwright/test";
 import { withFixture } from "./fixture.mjs";
 import { checkHttp } from "./http.mjs";
-import { checkTheme, checkStudy } from "./navigation.mjs";
+import { checkTheme, checkStudy, checkAnswerKeys } from "./navigation.mjs";
 import { checkVideoTiming, checkFailures, checkExamVideo, checkPracticeSpeed } from "./media.mjs";
 import { checkOffline, checkQuickOffline } from "./offline.mjs";
 import { checkQuickFeedback } from "./quick-feedback.mjs";
@@ -38,6 +38,7 @@ await withFixture(values, async fixture => {
       await checkTheme(browser, url, mobile);
       await checkVideoTiming(browser, fixture, cases.video);
       await checkStudy(page, url, cases, mobile, values.screenshot);
+      await checkAnswerKeys(page, fixture);
       await checkPracticeSpeed(page, fixture);
       console.log("Navigation, study sessions, and video preferences passed");
       await checkOffline(page, fixture);
