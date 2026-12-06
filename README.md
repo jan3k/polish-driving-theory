@@ -18,6 +18,12 @@ docker compose up -d
 
 Open [localhost:8765](http://localhost:8765). The database, media, and your progress are stored in `./data`. On subsequent runs, start the app with `docker compose up -d`.
 
-Run `docker compose run --rm prawko --help` to see the maintenance commands. Run `cargo test --locked` for the Rust test suite. For browser tests, build with `cargo build --locked`, then run `npm ci`, `npx playwright install chromium`, and `npm test -- --browser chromium` from `tests/browser` using Node.js 24 or later and an imported question bank.
+Run `docker compose run --rm prawko --help` to see the maintenance commands.
 
 To connect from a phone on the same Wi-Fi network, replace `127.0.0.1` under `ports` in `compose.yaml` with the computer’s Wi-Fi IP address. Set `PRAWKO_ORIGIN` in `.env` to the corresponding URL (for example, `http://192.168.1.10:8765`), run `docker compose up -d` again, and open that URL on your phone.
+
+## Development
+
+Write application logic and command-line tools in Rust. Keep source code free of comments and maintain all project documentation in English in this README.
+
+Run `cargo test --locked` for the Rust test suite. For browser tests, build with `cargo build --locked`, then run `npm ci`, `npx playwright install chromium`, and `npm test -- --browser chromium` from `tests/browser` using Node.js 24 or later and an imported question bank.
