@@ -2,7 +2,6 @@ import {
   icon,
   esc,
   fmt,
-  pct,
   date,
   main,
   $,
@@ -18,7 +17,7 @@ import {
   progress,
   topicLabel,
 } from "./common.js";
-import { preparePack } from "./offline.js";
+import { preparePack, offlineAvailable, offlineHint } from "./offline.js";
 const stateNames = {
   new: "Nowe",
   wrong: "Błędne",
@@ -53,6 +52,8 @@ export async function dashboard(ctx) {
   const d = await api("dashboard");
   if (!ctx.alive()) return;
   const active = d.activeSession;
+  const coverage = d.total ? 100 * d.solved / d.total : 0;
+  const coverageLabel = coverage.toLocaleString("pl-PL", { maximumFractionDigits: 2 });
   const goal = Number(d.dailyGoal) || 0;
   const sub = active
     ? `Pytanie ${fmt(active.position)} z ${fmt(active.total)}`
@@ -64,8 +65,9 @@ export async function dashboard(ctx) {
       `<span class="today">${icon("calendar", 16)} ${esc(new Date().toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" }))}</span>`,
     ) +
     `<div class="dashboard-lead"><section class="hero"><div class="hero-content"><span class="hero-caption">${icon("wheel", 17)} ${active ? "Otwarta sesja" : "Kategoria B"}</span><h2>${active ? "Wróć do nauki" : "Trening teorii"}</h2><p>${esc(sub)}</p><button class="button accent" id="hero-start">${active ? "Kontynuuj sesję" : "Rozpocznij naukę"} ${icon("arrow", 18)}</button></div></section>
- <section class="panel progress-card"><div class="panel-title"><span class="mini-icon">${icon("chart", 18)}</span><h2>Postęp w bazie</h2></div>
- <div class="progress-number">${pct(d.solved, d.total)}<span>%</span></div>${progress(d.solved, d.total)}<p><b>${fmt(d.solved)}</b> z ${fmt(d.total)} pytań rozwiązanych</p><a class="text-link" href="#/statystyki">Twoje statystyki ${icon("arrow", 16)}</a></section></div>
+ <section class="panel progress-card"><h2>Postęp w bazie</h2>
+ <div class="progress-overview"><div class="coverage-ring" style="--coverage:${coverage}%" aria-hidden="true"><span>${icon("book", 24)}</span></div><div><div class="coverage-value">${coverageLabel}<small>%</small></div><p>Rozwiązane pytania <br><strong>${fmt(d.solved)} z ${fmt(d.total)}</strong></p></div></div>
+ <div class="progress-foot"><span>Opanowane <b>${fmt(d.mastered)}</b></span><a class="text-link" href="#/statystyki">Statystyki ${icon("arrow", 16)}</a></div></section></div>
  <div class="section-title"><h2>Tryby nauki</h2><a href="#/kreator">Własny zestaw ${icon("arrow", 16)}</a></div>
  <div class="mode-grid">${modeCard("#/tematy", "layers", "sage", "Tematy", "Nauka działami")}${modeCard("#/powtorki", "repeat", "sand", "Powtórki", `${fmt(d.due)} na dziś`)}${modeCard("#/egzamin", "wheel", "blue", "Egzamin próbny", "32 pytania · 25 min")}</div>
  <div class="lower-grid"><section class="panel"><div class="section-title tight"><h2>Tematy w nauce</h2><a href="#/tematy">Zobacz wszystkie ${icon("arrow", 16)}</a></div>
@@ -224,7 +226,7 @@ export async function builder(ctx) {
     )
     .join("")}</div>
   <label class="tick"><input type="checkbox" name="timed"${config.timed ? " checked" : ""}> Limit czasu na pytanie</label></form>
-  <div class="form-stack"><section class="panel count-panel"><h2>Dostępne pytania</h2><div class="progress-number" id="available">…</div><p id="pool-message" role="status">Sprawdzanie puli…</p><button class="button primary wide" id="launch" disabled>Rozpocznij zestaw ${icon("arrow", 18)}</button><button class="button secondary wide" id="prepare">${icon("download", 16)} Przygotuj offline</button><div id="pack-preview"></div></section>
+  <div class="form-stack"><section class="panel count-panel"><h2>Dostępne pytania</h2><div class="progress-number" id="available">…</div><p id="pool-message" role="status">Sprawdzanie puli…</p><button class="button primary wide" id="launch" disabled>Rozpocznij zestaw ${icon("arrow", 18)}</button><button class="button secondary wide" id="prepare">${icon("download", 16)} Przygotuj offline</button>${offlineAvailable ? "" : `<p class="hint" id="offline-hint">${esc(offlineHint)}</p>`}<div id="pack-preview"></div></section>
   <details class="panel"><summary>Zapisane konfiguracje</summary><form id="preset" class="form-stack"><label>Nazwa zestawu<input required maxlength="80" name="name"></label><button class="button secondary">Zapisz konfigurację</button></form>
   ${presets.map((p, i) => `<div class="kv"><button class="link-button" data-load="${i}">${esc(p.name)}</button><button class="icon-button" data-remove="${i}" aria-label="Usuń ${esc(p.name)}">${icon("x", 15)}</button></div>`).join("")}</details></div></div>`;
     const get = () => {
@@ -254,7 +256,7 @@ export async function builder(ctx) {
         ? `Zestaw obejmie ${fmt(n)} pytań${config.count !== "all" && n < config.count ? " (całą dostępną pulę)" : ""}.`
         : "Zmień filtry, aby uzyskać pytania.";
       $("#launch").disabled = !n;
-      $("#prepare").disabled = !n || !("serviceWorker" in navigator);
+      $("#prepare").disabled = !n || !offlineAvailable;
     }
     const effective = () => {
       const c = get();
@@ -323,22 +325,40 @@ export async function library(ctx) {
       "Baza pytań",
       "Przeglądaj pytania Ministerstwa Infrastruktury dla kategorii B.",
     ) +
-    `<div class="panel library-filters"><label>Szukaj po treści lub numerze<div class="search-input">${icon("search", 18)}<input type="search" id="q" placeholder="Wpisz fragment pytania lub ID"></div></label><label>Temat<select id="topic">${choices([["", "Wszystkie"], ...topics.map((t) => [t.name, topicLabel(t.name)])], "")}</select></label><label>Stan nauki<select id="state">${choices([["", "Wszystkie"], ...Object.entries(stateNames)], "")}</select></label></div><div id="matches" aria-live="polite"></div><div id="results"></div><div class="pager"></div>`;
-  let offset = 0,
-    version = 0,
-    timer;
-  async function search() {
+    `<div class="panel library-filters"><label>Szukaj po treści lub numerze<div class="search-input">${icon("search", 18)}<input type="search" id="q" placeholder="Wpisz fragment pytania lub ID"></div></label><label>Temat<select id="topic">${choices([["", "Wszystkie"], ...topics.map((t) => [t.name, topicLabel(t.name)])], "")}</select></label><label>Stan nauki<select id="state">${choices([["", "Wszystkie"], ...Object.entries(stateNames)], "")}</select></label></div><div class="results-tools"><div id="matches" tabindex="-1" aria-live="polite"></div><button id="clear-filters" class="link-button" hidden>Wyczyść filtry</button></div><div id="results"></div><div class="pager"></div>`;
+  for (const id of ["q", "topic", "state"]) {
+    const field = $("#" + id);
+    field.value = ctx.params.get(id) || "";
+    if (!field.value) field.value = "";
+  }
+  const pageSize = 24;
+  const initialPage = Number(ctx.params.get("page") || 1);
+  let offset = Number.isSafeInteger(initialPage) && initialPage > 0 && initialPage < 1000000 ? (initialPage - 1) * pageSize : 0;
+  let version = 0, timer;
+  ctx.cleanup(() => clearTimeout(timer));
+  async function search(focusResults = false) {
     const v = ++version;
     const params = new URLSearchParams({
       q: $("#q").value,
       topic: $("#topic").value,
       state: $("#state").value,
       offset,
-      limit: 24,
+      limit: pageSize,
     });
     const { items, total } = await api("questions?" + params);
     if (!ctx.alive() || v !== version) return;
-    $("#matches").textContent = `Wyniki: ${fmt(total)}`;
+    if (offset > 0 && offset >= total) {
+      offset = Math.max(0, Math.ceil(total / pageSize) - 1) * pageSize;
+      return search(focusResults);
+    }
+    const filters = new URLSearchParams();
+    for (const key of ["q", "topic", "state"]) {
+      if (params.get(key)) filters.set(key, params.get(key));
+    }
+    $("#clear-filters").hidden = !filters.size;
+    if (offset) filters.set("page", String(1 + offset / pageSize));
+    history.replaceState(history.state, "", "#/baza" + (filters.size ? "?" + filters : ""));
+    $("#matches").textContent = total ? `Pytania ${fmt(offset + 1)}–${fmt(Math.min(offset + pageSize, total))} z ${fmt(total)}` : "Wyniki: 0";
     $("#results").innerHTML = items.length
       ? `<div class="panel question-list">${items.map((q) => `<button class="question-row" data-id="${Number(q.id)}"><span class="id">#${Number(q.id)}</span><span><strong>${esc(q.text)}</strong><small>${esc(topicLabel(q.topic))} · ${Number(q.points)} pkt${q.bookmarked ? " · Zapisane" : ""}</small></span>${icon("chevron", 17)}</button>`).join("")}</div>`
       : empty(
@@ -349,16 +369,27 @@ export async function library(ctx) {
       tryStart(el, { ids: [Number(el.dataset.id)], count: "all" }),
     );
     $(".pager").innerHTML =
-      `<button class="button secondary" id="prev" ${offset ? "" : "disabled"}>Poprzednia</button><span>${total ? Math.floor(offset / 24) + 1 : 0} / ${Math.ceil(total / 24)}</span><button class="button secondary" id="next" ${offset + 24 < total ? "" : "disabled"}>Następna</button>`;
+      `<button class="button secondary" id="prev" ${offset ? "" : "disabled"}>Poprzednia</button><span>${total ? Math.floor(offset / pageSize) + 1 : 0} / ${Math.ceil(total / pageSize)}</span><button class="button secondary" id="next" ${offset + pageSize < total ? "" : "disabled"}>Następna</button>`;
     action($("#prev"), "click", () => {
-      offset -= 24;
-      return search();
+      offset -= pageSize;
+      return search(true);
     });
     action($("#next"), "click", () => {
-      offset += 24;
-      return search();
+      offset += pageSize;
+      return search(true);
     });
+    if (focusResults) {
+      $("#matches").focus({ preventScroll: true });
+      $("#matches").scrollIntoView({ block: "start" });
+    }
   }
+  action($("#clear-filters"), "click", () => {
+    for (const id of ["q", "topic", "state"]) $("#" + id).value = "";
+    clearTimeout(timer);
+    offset = 0;
+    $("#q").focus();
+    return search();
+  });
   action($("#q"), "input", () => {
     offset = 0;
     version++;

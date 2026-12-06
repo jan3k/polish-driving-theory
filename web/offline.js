@@ -17,6 +17,10 @@ import {
   go,
 } from "./common.js";
 import { feedbackHtml, optionLabel } from "./session.js";
+export const offlineAvailable = window.isSecureContext && "serviceWorker" in navigator && "caches" in window;
+export const offlineHint = window.isSecureContext
+  ? "Ta przeglądarka nie obsługuje zapisu pakietów offline."
+  : "Możesz uczyć się przez Wi-Fi. Pobieranie pakietów offline wymaga HTTPS lub adresu localhost na laptopie.";
 let connection;
 function database() {
   if (!connection)
@@ -53,7 +57,7 @@ async function write(stores, fn) {
 const cacheName = (id) => "prawko-pakiet-" + id;
 let syncing;
 export async function syncAttempts() {
-  if (!navigator.onLine) return 0;
+  if (!offlineAvailable || !navigator.onLine) return 0;
   if (syncing) return syncing;
   syncing = (async () => {
     const all = await read("attempts");
@@ -74,17 +78,15 @@ export async function syncAttempts() {
   return syncing;
 }
 export async function preparePack(config, target) {
+  if (!offlineAvailable) {
+    target.innerHTML = notice(offlineHint);
+    return;
+  }
   const p = await api("offline/pack", config);
   if (!target.isConnected) return;
   if (!p.items.length || p.missingMedia?.length || Number(p.missingMedia) > 0) {
     target.innerHTML = notice(
       "Brakuje wymaganych materiałów w tym zestawie. Wybierz inny zakres lub wróć po zakończeniu importu.",
-    );
-    return;
-  }
-  if (!("caches" in window) || !window.isSecureContext) {
-    target.innerHTML = notice(
-      "Pakiety offline wymagają HTTPS lub adresu localhost.",
     );
     return;
   }
@@ -160,6 +162,10 @@ async function inspectPack(p) {
   return stale;
 }
 export async function offline(ctx) {
+  if (!offlineAvailable) {
+    main.innerHTML = heading("Nauka offline") + empty("Pakiety offline są niedostępne", offlineHint, "#/kreator", "Utwórz zestaw do nauki online");
+    return;
+  }
   const [packs, queue] = await Promise.all([read("packs"), read("attempts")]);
   if (!ctx.alive()) return;
   main.innerHTML =

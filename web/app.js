@@ -27,6 +27,9 @@ const routes = {
   admin: ["Panel administratora", "lock", admin],
 };
 const nav = document.querySelector("#nav");
+const quickNav = document.querySelector("#quick-nav");
+quickNav.innerHTML = [["", "Pulpit"], ["tematy", "Tematy"], ["powtorki", "Powtórki"], ["egzamin", "Egzamin"]]
+  .map(([key, label]) => `<a href="#/${key}" data-page="${key}">${icon(routes[key][1], 20)}<span>${label}</span></a>`).join("");
 function navGroup(keys, label) {
   return `<div class="nav-group"${label ? ` aria-label="${esc(label)}"` : ""}>${label ? `<span class="nav-title">${label}</span>` : ""}${keys.map((key) => `<a href="#/${key}" data-page="${key}">${icon(routes[key][1], 19)}<span>${routes[key][0]}</span></a>`).join("")}</div>`;
 }
@@ -39,19 +42,40 @@ document.querySelector(".header-search").innerHTML =
 const menu = document.querySelector("#menu-button"),
   overlay = document.querySelector("#overlay");
 menu.innerHTML = icon("menu");
+const sidebar = document.querySelector("#sidebar");
+const closeMenu = document.querySelector("#close-menu");
+const compact = matchMedia("(max-width: 860px)");
+closeMenu.innerHTML = icon("close");
 function setMenu(open) {
   document.body.classList.toggle("menu-open", open);
   menu.setAttribute("aria-expanded", String(open));
   overlay.hidden = !open;
   menu.setAttribute("aria-label", open ? "Zamknij menu" : "Otwórz menu");
-  if (open) nav.querySelector("a").focus();
+  sidebar.inert = compact.matches && !open;
+  document.querySelector("#page").inert = open;
+  if (open) (nav.querySelector('[aria-current="page"]') || nav.querySelector("a")).focus();
 }
+function dismissMenu() {
+  setMenu(false);
+  menu.focus();
+}
+closeMenu.onclick = dismissMenu;
+compact.addEventListener("change", () => setMenu(false));
 menu.onclick = () => setMenu(menu.getAttribute("aria-expanded") !== "true");
-overlay.onclick = () => setMenu(false);
+overlay.onclick = dismissMenu;
+sidebar.addEventListener("click", (e) => {
+  if (e.target.closest("a") && document.body.classList.contains("menu-open")) dismissMenu();
+});
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && document.body.classList.contains("menu-open")) {
-    setMenu(false);
-    menu.focus();
+  if (!document.body.classList.contains("menu-open")) return;
+  if (e.key === "Escape") dismissMenu();
+  if (e.key === "Tab") {
+    const links = sidebar.querySelectorAll("button, a");
+    const edge = e.shiftKey ? links[0] : links[links.length - 1];
+    if (document.activeElement === edge) {
+      e.preventDefault();
+      (e.shiftKey ? links[links.length - 1] : links[0]).focus();
+    }
   }
 });
 theme();
@@ -73,7 +97,9 @@ async function route() {
   );
   const [key, part] = url.pathname.slice(1).split("/");
   const r = routes[key];
-  nav.querySelectorAll("a").forEach((el) => {
+  document.body.dataset.page = key;
+  quickNav.hidden = key === "sesja" || key === "pakiet";
+  document.querySelectorAll("a[data-page]").forEach((el) => {
     const selected = el.dataset.page === (key === "pakiet" ? "offline" : key);
     if (selected) el.setAttribute("aria-current", "page");
     else el.removeAttribute("aria-current");
