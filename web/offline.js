@@ -288,7 +288,7 @@ export async function offlineSession(ctx) {
         .map(
           ([k, v]) => {
             const shortcut = answerShortcut(q.kind, k);
-            return `<button class="answer" data-k="${esc(k)}" ${shortcut ? `aria-keyshortcuts="${shortcut}"` : ""} aria-pressed="${choice === k}"><span class="answer-code"${shortcut ? ' aria-hidden="true"' : ""}>${esc(shortcut || k)}</span><span>${esc(q.kind === "TN" ? optionLabel(q, k) : v)}</span></button>`;
+            return `<button class="answer" data-k="${esc(k)}" ${shortcut ? `aria-keyshortcuts="${shortcut}"` : ""} aria-pressed="${choice === k}"><span class="answer-code"${q.kind === "TN" ? ' aria-hidden="true"' : ""}>${esc(shortcut || k)}</span><span>${esc(q.kind === "TN" ? optionLabel(q, k) : v)}</span></button>`;
           },
         )
         .join("")}</fieldset><span class="sr-only" id="local-quick-result" role="status" aria-atomic="true"></span>
