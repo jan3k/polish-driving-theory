@@ -162,6 +162,49 @@ fn exam_timeouts_and_media_failures_do_not_grade_undelivered_video() -> Result<(
 }
 
 #[test]
+fn exam_playback_rate_preserves_media_progress_and_exam_deadlines() -> Result<()> {
+    let db = database()?;
+    db.execute_batch(r#"INSERT INTO assets VALUES ('film.wmv','film.mp4','ready',10,'v','{"web":{"duration":12}}');
+          INSERT INTO asset_versions VALUES ('film.wmv','v','film.mp4'); UPDATE questions SET media='film.wmv';"#)?;
+    let exam = create(&db, json!({"mode":"exam"}))?;
+    db.execute(
+        "UPDATE study_session SET config=json_remove(config,'$.playbackRate')",
+        [],
+    )?;
+    assert_eq!(read(&db, &exam, START)?["playbackRate"], 1.0);
+    let mut s = event(&db, &exam, "ready", START)?;
+    let rate = |value| json!({"action":"playbackRate","playbackRate":value});
+    assert!(send(&db, &s, rate(0.0), START).is_err());
+    s = send(&db, &s, rate(2.0), START)?;
+    s = event(&db, &s, "start", START)?;
+    s = event(&db, &s, "videoPlaying", START)?;
+    assert_eq!(s["deadline"], START + 6_000 + VIDEO_GRACE_MS);
+    s = send(&db, &s, rate(0.5), START + 2_000)?;
+    assert_eq!(s["mediaStartedAt"], START - 6_000);
+    assert_eq!(s["deadline"], START + 18_000 + VIDEO_GRACE_MS);
+    assert_eq!(read(&db, &s, START + 14_000)?["phase"], "media");
+    assert_eq!(
+        event(&db, &s, "videoEnded", START + 15_000)?["phase"],
+        "media"
+    );
+    s = event(&db, &s, "videoEnded", START + 18_000)?;
+    assert_eq!(s["phase"], "answer");
+    assert_eq!(s["deadline"], START + 33_000);
+    assert_eq!(s["examDeadline"], START + 25 * 60_000);
+    s = event(&db, &s, "submit", START + 19_000)?;
+    s = event(&db, &s, "ready", START + 19_000)?;
+    s = event(&db, &s, "start", START + 19_000)?;
+    s = event(&db, &s, "videoPlaying", START + 19_000)?;
+    assert_eq!(s["playbackRate"], 0.5);
+    assert_eq!(s["deadline"], START + 19_000 + 24_000 + VIDEO_GRACE_MS);
+    s = send(&db, &s, rate(0.25), START + 46_000)?;
+    assert_eq!(s["deadline"], START + 48_000);
+    assert_eq!(read(&db, &s, START + 48_001)?["status"], "technical");
+    assert_eq!(create(&db, json!({"mode":"exam"}))?["playbackRate"], 1.0);
+    Ok(())
+}
+
+#[test]
 fn study_can_select_before_video_loads_without_changing_exam_or_image_rules() -> Result<()> {
     let db = database()?;
     db.execute_batch(

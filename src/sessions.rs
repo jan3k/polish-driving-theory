@@ -18,6 +18,16 @@ const URL_COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
 const VIDEO_START_MS: i64 = 20_000;
 const VIDEO_GRACE_MS: i64 = 5_000;
 
+fn playback_rate(value: &Value) -> Option<f64> {
+    value
+        .as_f64()
+        .filter(|rate| (0.25..=2.0).contains(rate) && (rate * 4.0).fract() == 0.0)
+}
+
+fn playback_wall_ms(media_ms: i64, rate: f64) -> i64 {
+    (media_ms as f64 / rate).round() as i64
+}
+
 pub fn media_type(name: &str) -> &'static str {
     if name.is_empty() {
         "none"
@@ -230,7 +240,7 @@ struct Session {
     mode: Mode,
     status: Status,
     phase: Phase,
-    config: String,
+    config: Value,
     pos: i64,
     round: i64,
     total: i64,
@@ -307,15 +317,18 @@ fn make_items(
 
 impl Session {
     fn load(db: &Connection, id: &str) -> Result<Self> {
-        let row = rows(db, "SELECT * FROM study_session WHERE id=?", [id])?
+        let mut row = rows(db, "SELECT * FROM study_session WHERE id=?", [id])?
             .into_iter()
             .next()
             .ok_or_else(|| crate::not_found("Nie znaleziono rekordu."))?;
+        row["config"] =
+            serde_json::from_str(row["config"].as_str().context("Brak konfiguracji sesji.")?)?;
         Ok(serde_json::from_value(row)?)
     }
 
     fn create(db: &Connection, body: &Value, now: i64) -> Result<Self> {
-        let c = config(body)?;
+        let mut c = config(body)?;
+        c["playbackRate"] = json!(1.0);
         let selected = queue(&c, pool(db, &c)?)?;
         let sid = Uuid::new_v4().to_string();
         db.execute(
@@ -357,7 +370,7 @@ impl Session {
     fn persist(&self, db: &Connection, now: i64) -> Result<()> {
         db.execute(
             "UPDATE study_session SET status=?,phase=?,pos=?,round=?,total=?,deadline=?,exam_end=?,
-            media_started=?,finished=?,score=?,updated=MAX(updated+1,?) WHERE id=?",
+            media_started=?,finished=?,score=?,config=?,updated=MAX(updated+1,?) WHERE id=?",
             params![
                 json!(self.status).as_str(),
                 json!(self.phase).as_str(),
@@ -369,6 +382,7 @@ impl Session {
                 self.media_started,
                 self.finished,
                 self.score,
+                self.config.to_string(),
                 now,
                 self.id
             ],
@@ -504,7 +518,6 @@ impl Session {
             !(self.phase == Phase::Technical && exam),
             "Przerwany egzamin nie podlega ocenie. Rozpocznij nową symulację."
         );
-        let config: Value = serde_json::from_str(&self.config)?;
         self.status = Status::Active;
         self.phase = if exam && q["scope"] == "basic" {
             Phase::Read
@@ -516,7 +529,7 @@ impl Session {
         } else {
             50_000
         };
-        self.deadline = (exam || config["timed"] == true).then_some(now + limit);
+        self.deadline = (exam || self.config["timed"] == true).then_some(now + limit);
         if exam {
             self.exam_end.get_or_insert(now + 25 * 60_000);
         }
@@ -529,6 +542,23 @@ impl Session {
             params![q["id"].as_i64(), q["rev"].as_str(), now],
         )?;
         Ok(())
+    }
+
+    fn playback_rate(&self) -> f64 {
+        playback_rate(&self.config["playbackRate"]).unwrap_or(1.0)
+    }
+
+    fn set_video_clock(&mut self, q: &Value, start: i64, rate: f64) {
+        let duration = q["durationMs"]
+            .as_i64()
+            .filter(|&v| v > 0)
+            .unwrap_or(60_000);
+        self.media_started = Some(start);
+        self.deadline = Some(
+            start
+                .saturating_add(playback_wall_ms(duration, rate))
+                .saturating_add(VIDEO_GRACE_MS),
+        );
     }
 
     fn event(&mut self, db: &Connection, b: &Value, now: i64) -> Result<bool> {
@@ -550,6 +580,34 @@ impl Session {
             self.open_question(db, &q, now)?;
         }
         match (b["action"].as_str(), self.phase) {
+            (Some("playbackRate"), _) => {
+                if self.status != Status::Active
+                    || media_type(q["media"].as_str().unwrap_or_default()) != "video"
+                {
+                    return Ok(false);
+                }
+                let rate =
+                    playback_rate(&b["playbackRate"]).context("Nieprawidłowa prędkość filmu.")?;
+                let previous_rate = self.playback_rate();
+                if rate == previous_rate {
+                    return Ok(false);
+                }
+                if self.phase == Phase::Media
+                    && let Some(start) = self.media_started
+                {
+                    let elapsed_at_new_rate =
+                        (now.saturating_sub(start).max(0) as f64 * previous_rate / rate).round()
+                            as i64;
+                    let grace_deadline = self
+                        .deadline
+                        .filter(|&end| now >= end.saturating_sub(VIDEO_GRACE_MS));
+                    self.set_video_clock(&q, now.saturating_sub(elapsed_at_new_rate), rate);
+                    if grace_deadline.is_some() {
+                        self.deadline = grace_deadline;
+                    }
+                }
+                self.config["playbackRate"] = json!(rate);
+            }
             (Some("mediaError"), phase) => {
                 if q["media"].as_str().unwrap_or_default().is_empty()
                     || matches!(phase, Phase::Feedback | Phase::Technical)
@@ -577,18 +635,14 @@ impl Session {
             }
             (Some("start"), Phase::Read) => self.show_material(&q, now),
             (Some("videoPlaying"), Phase::Media) if self.media_started.is_none() => {
-                self.media_started = Some(now);
-                let duration = q["durationMs"]
-                    .as_i64()
-                    .filter(|&v| v > 0)
-                    .unwrap_or(60_000);
-                self.deadline = Some(now.saturating_add(duration).saturating_add(VIDEO_GRACE_MS));
+                self.set_video_clock(&q, now, self.playback_rate());
             }
             (Some("videoEnded"), Phase::Media) => {
                 let duration = q["durationMs"].as_i64().unwrap_or_default();
+                let wall_ms = playback_wall_ms(duration, self.playback_rate());
                 if !self
                     .media_started
-                    .is_some_and(|at| now >= at.saturating_add(duration).saturating_sub(1500))
+                    .is_some_and(|at| now >= at.saturating_add(wall_ms).saturating_sub(1500))
                 {
                     return Ok(false);
                 }
@@ -669,7 +723,7 @@ impl Session {
 
     fn view(&self, db: &Connection, now: i64) -> Result<Value> {
         let mut v = json!({"id":self.id,"mode":self.mode,"status":self.status,"position":self.pos,"total":self.total,
-            "round":self.round,"phase":self.phase,"deadline":self.deadline,"examDeadline":self.exam_end,"serverNow":now,
+            "round":self.round,"phase":self.phase,"deadline":self.deadline,"examDeadline":self.exam_end,"serverNow":now,"playbackRate":self.playback_rate(),
             "question":null,"selected":null,"feedback":null,"result":null});
         if self.status == Status::Finished {
             v["result"] = self.result(db)?;

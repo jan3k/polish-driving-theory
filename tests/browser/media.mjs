@@ -6,12 +6,42 @@ import { expect } from "@playwright/test";
 export const until = (page, expression, arg) =>
   expect.poll(() => page.evaluate(expression, arg), { timeout: 20000 }).toBeTruthy();
 
-export async function exampleExamVideo(page, url) {
+export async function exampleExamVideo(page, url, matches = () => true) {
   for (let i = 0; i < 48; i++) {
     const session = await (await page.request.post(url + "/api/sessions", { data: { mode: "exam" } })).json();
-    if (session.question.mediaType === "video") return session;
+    if (session.question.mediaType === "video" && matches(session)) return session;
   }
-  throw new Error("No basic video question drawn in 48 practice exams");
+  throw new Error("No matching video questions drawn in 48 practice exams");
+}
+
+async function expectSpeed(page, rate) {
+  await expect(page.locator(".speed select")).toHaveValue(String(rate));
+  await expect(page.locator("#question-media")).toHaveJSProperty("playbackRate", rate);
+}
+
+export async function checkPracticeSpeed(page, { url, db }) {
+  const videos = db.prepare("SELECT min(q.id) AS id FROM questions q JOIN assets a ON a.name=q.media WHERE q.active AND a.status='ready' AND lower(q.media) LIKE '%.wmv' GROUP BY q.media ORDER BY id LIMIT 2").all();
+  assert.equal(videos.length, 2);
+  for (const mode of ["study", "mastery"]) {
+    const body = { mode, ids: videos.map(q => q.id), order: "ordered" };
+    const session = await (await page.request.post(url + "/api/sessions", { data: body })).json();
+    const route = url + "/#/sesja/" + session.id;
+    await page.goto(route);
+    await expectSpeed(page, 1);
+    if (mode === "study") await page.locator(".speed select").selectOption("1.5");
+    else await page.locator("#question-media").evaluate(video => { video.playbackRate = 1.5; });
+    await expectSpeed(page, 1.5);
+    const { answer } = db.prepare("SELECT answer FROM questions WHERE id=?").get(session.question.id);
+    await page.locator(`[data-choice="${answer}"]`).click();
+    await page.locator("#submit-choice").click();
+    await page.locator("#next-question").click();
+    await expect(page.locator(".session-progress")).toContainText("Pytanie 2 z 2");
+    await expectSpeed(page, 1.5);
+    await page.goto(url + "/#/ustawienia");
+    await page.reload();
+    await page.goto(route);
+    await expectSpeed(page, 1.5);
+  }
 }
 
 export async function checkEnlargedVideo(page, paused) {
@@ -116,21 +146,41 @@ export async function checkFailures(page, { url, target, db }) {
   }
 }
 
-export async function checkExamVideo(page, url) {
+export async function checkExamVideo(page, { url, db }) {
   await page.goto(url + "/#/ustawienia");
   await page.locator("#video-answer-mode").selectOption("immediate");
   await page.locator("#feedback-mode").selectOption("quick");
-  const session = await exampleExamVideo(page, url);
+  const openingVideos = db.prepare("SELECT json_extract(snapshot,'$.media') AS media, json_extract(snapshot,'$.durationMs') AS duration FROM study_item WHERE sid=? AND round=1 AND pos<=2 ORDER BY pos");
+  const session = await exampleExamVideo(page, url, ({ id }) => {
+    const [first, second] = openingVideos.all(id);
+    return first.media !== second.media && [first, second].every(q => q.duration >= 6000 && /\.(wmv|mp4)$/i.test(q.media));
+  });
   await page.goto(url + "/#/sesja/" + session.id);
   await expect(page.locator("#video-answer-mode")).toHaveCount(0);
   await expect(page.locator("#feedback-mode")).toHaveCount(0);
   await expect(page.locator("#media-box")).toBeHidden();
-  await page.locator("#start-material").click();
+  await expectSpeed(page, 1);
   const media = page.locator("video");
+  await media.evaluate(video => {
+    video.play = () => {
+      delete video.play;
+      return Promise.reject(new DOMException("Autoplay blocked", "NotAllowedError"));
+    };
+  });
+  await page.locator("#start-material").click();
   await expect(media).toBeVisible();
   assert.ok(await media.evaluate(m => !m.controls && !m.loop));
-  if (await page.locator("#play-video").isVisible()) await page.locator("#play-video").click();
+  const play = page.locator("#play-video");
+  await expect(play).toBeVisible();
+  const saved = page.waitForResponse(response =>
+    response.url().endsWith("/event") && response.request().postDataJSON()?.action === "playbackRate");
+  await page.locator(".speed select").selectOption("0.75");
+  await saved;
+  await play.click();
   await until(page, () => document.querySelector("video").currentTime > .1);
+  await expectSpeed(page, 0.75);
+  await page.locator(".speed select").selectOption("2");
+  await expectSpeed(page, 2);
   await expect(page.locator("[data-choice]")).toHaveCount(0);
   await checkEnlargedVideo(page, false);
   await page.locator("[data-choice]").first().waitFor({ timeout: 100000 });
@@ -144,4 +194,15 @@ export async function checkExamVideo(page, url) {
   await page.locator("#submit-choice").click();
   await expect(page.locator(".session-progress")).toContainText("Pytanie 2 z 32");
   await expect(page.locator("#feedback-mode, .feedback, .answer.correct")).toHaveCount(0);
+  await page.locator("#start-material").click();
+  await expectSpeed(page, 2);
+  if (await page.locator("#play-video").isVisible()) await page.locator("#play-video").click();
+  await until(page, () => document.querySelector("video").currentTime > .5);
+  await page.reload();
+  await until(page, () => document.querySelector("video")?.readyState >= 2);
+  await expectSpeed(page, 2);
+  const fresh = await exampleExamVideo(page, url);
+  await page.goto(url + "/#/sesja/" + fresh.id);
+  await page.locator("#start-material").click();
+  await expectSpeed(page, 1);
 }

@@ -1209,9 +1209,10 @@ pre {
 .speed select {
   font-size: 12px;
   padding: 2px;
-  min-height: 25px;
-  width: 62px;
+  min-height: 36px;
+  width: 72px;
 }
+.answer-panel > .speed { color: var(--ink); margin: 0 0 10px; }
 .image-dialog {
   max-width: 95vw;
   max-height: 92dvh;

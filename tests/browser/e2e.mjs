@@ -4,7 +4,7 @@ import { chromium, webkit, expect } from "@playwright/test";
 import { withFixture } from "./fixture.mjs";
 import { checkHttp } from "./http.mjs";
 import { checkTheme, checkStudy } from "./navigation.mjs";
-import { checkVideoTiming, checkFailures, checkExamVideo } from "./media.mjs";
+import { checkVideoTiming, checkFailures, checkExamVideo, checkPracticeSpeed } from "./media.mjs";
 import { checkOffline, checkQuickOffline } from "./offline.mjs";
 import { checkQuickFeedback } from "./quick-feedback.mjs";
 import { checkAdmin } from "./editor.mjs";
@@ -37,6 +37,7 @@ await withFixture(values, async fixture => {
       await checkTheme(browser, url, mobile);
       await checkVideoTiming(browser, fixture, cases.video);
       await checkStudy(page, url, cases, mobile, values.screenshot);
+      await checkPracticeSpeed(page, fixture);
       console.log("Navigation, study sessions, and video preferences passed");
       await checkOffline(page, fixture);
       await checkQuickFeedback(page, fixture);
@@ -45,7 +46,7 @@ await withFixture(values, async fixture => {
       await checkAdmin(page, fixture);
       console.log("Offline packages, synchronization, and editorial checks passed");
       await checkFailures(page, fixture);
-      await checkExamVideo(page, url);
+      await checkExamVideo(page, fixture);
       await page.goto(url + "/#/statystyki");
       await expect(page.getByRole("heading", { name: "Historia egzaminów" })).toBeVisible();
       await page.goto(url + "/#/egzamin");

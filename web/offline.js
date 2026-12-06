@@ -16,7 +16,12 @@ import {
   busy,
   go,
 } from "./common.js";
-import { videoAnswerControl, bindVideoAnswerMode } from "./media-preference.js";
+import {
+  bindVideoAnswerMode,
+  bindVideoSpeed,
+  videoAnswerControl,
+  videoSpeedControl,
+} from "./media-preference.js";
 import {
   bindFeedbackMode,
   feedbackModeControl,
@@ -226,6 +231,7 @@ export async function offline(ctx) {
 export async function offlineSession(ctx) {
   let p = await read("packs", ctx.id);
   if (!p) throw Error("Nie znaleziono pakietu na tym urządzeniu.");
+  let playbackRate = p.playbackRate ?? 1;
   let blobUrl = "";
   let cancelAdvance;
   ctx.cleanup(() => {
@@ -342,6 +348,19 @@ export async function offlineSession(ctx) {
       m.onerror = () => unavailable("Nie udało się odczytać materiału. Pobierz pakiet ponownie.");
       m.src = blobUrl;
       mediaBox.append(m);
+      if (m.tagName === "VIDEO") {
+        mediaBox.insertAdjacentHTML("beforeend", videoSpeedControl);
+        bindVideoSpeed(m, $(".speed select", mediaBox), playbackRate, (rate) => {
+          if (!current() || !m.isConnected) return;
+          playbackRate = rate;
+          updatePack(["packs"], (pack) => {
+            pack.playbackRate = rate;
+            return true;
+          }).catch(() => {
+            if (current()) tell("Nie udało się zapisać prędkości filmu w pakiecie.");
+          });
+        });
+      }
     }
 
     if (preference) bindVideoAnswerMode(refreshChoices);
