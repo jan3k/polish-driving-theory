@@ -252,7 +252,8 @@ export async function builder(ctx) {
         `<label>${label}<select name="${name}">${choices(opts, config[name] ?? "")}</select></label>`,
     )
     .join("")}</div>
-  <label class="tick"><input type="checkbox" name="timed"${config.timed ? " checked" : ""}> Limit czasu na pytanie</label></form>
+  <label class="tick"><input type="checkbox" name="timed"${config.timed ? " checked" : ""}> Limit czasu na pytanie</label>
+  <label class="tick"><input type="checkbox" name="autoHints"${config.autoHints ? " checked" : ""}> Podpowiedź po 15 sekundach</label></form>
   <div class="form-stack"><section class="panel count-panel"><h2>Dostępne pytania</h2><div class="progress-number" id="available">…</div><p id="pool-message" role="status">Sprawdzanie puli…</p><button class="button primary wide" id="launch" disabled>Rozpocznij zestaw ${icon("arrow", 18)}</button><button class="button secondary wide" id="prepare">${icon("download", 16)} Przygotuj offline</button>${offlineAvailable ? "" : `<p class="hint" id="offline-hint">${esc(offlineHint)}</p>`}<div id="pack-preview"></div></section>
   <details class="panel"><summary>Zapisane konfiguracje</summary><form id="preset" class="form-stack"><label>Nazwa zestawu<input required maxlength="80" name="name"></label><button class="button secondary">Zapisz konfigurację</button></form>
   ${presets.map((p, i) => `<div class="kv"><button class="link-button" data-load="${i}">${esc(p.name)}</button><button class="icon-button" data-remove="${i}" aria-label="Usuń ${esc(p.name)}">${icon("x", 15)}</button></div>`).join("")}</details></div></div>`;
@@ -261,6 +262,7 @@ export async function builder(ctx) {
       const x = Object.fromEntries(f);
       x.topics = f.getAll("topics");
       x.timed = f.has("timed");
+      x.autoHints = f.has("autoHints");
       for (const k of ["kind", "points", "media", "state"])
         if (!x[k]) delete x[k];
       if (x.points) x.points = Number(x.points);
