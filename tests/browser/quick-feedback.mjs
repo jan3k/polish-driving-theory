@@ -18,12 +18,7 @@ export async function answerQuickly(page, db, correct, offline = false) {
   const button = page.locator(`[${attribute}="${choice}"]`);
   await expect(button).toBeEnabled();
   await expect(page.locator("#feedback-mode")).toHaveCount(0);
-  if (choice === "T" || choice === "N") {
-    await page.keyboard.press(choice === "T" ? "y" : "n");
-  } else {
-    await button.click();
-    await page.locator(offline ? "#local-submit" : "#submit-choice").click();
-  }
+  await page.keyboard.press(choice === "T" ? "y" : choice.toLowerCase());
   const winner = page.locator(".answer.correct");
   await expect(winner).toHaveAttribute(attribute, answer);
   await expect(winner.locator("svg")).toBeVisible();
