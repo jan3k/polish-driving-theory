@@ -33,6 +33,8 @@ int main(int argc, char **argv) {
         [AVAssetReaderTrackOutput assetReaderTrackOutputWithTrack:track
                                                    outputSettings:format];
     output.alwaysCopiesSampleData = NO;
+    if (![reader canAddOutput:output])
+      return 4;
     [reader addOutput:output];
     if (![reader startReading])
       return 4;
@@ -80,11 +82,18 @@ int main(int argc, char **argv) {
            height = CVPixelBufferGetHeightOfPlane(pix, 0);
     size_t stride = CVPixelBufferGetBytesPerRowOfPlane(pix, 0);
     unsigned char *luma = CVPixelBufferGetBaseAddressOfPlane(pix, 0);
+    if (!luma || !width || !height) {
+      CVPixelBufferUnlockBaseAddress(pix, kCVPixelBufferLock_ReadOnly);
+      CFRelease(last);
+      return 6;
+    }
     unsigned char sample[768];
     for (size_t y = 0; y < 24; y++)
       for (size_t x = 0; x < 32; x++) {
         size_t x0 = x * width / 32, x1 = (x + 1) * width / 32,
                y0 = y * height / 24, y1 = (y + 1) * height / 24;
+        x1 = MAX(x1, x0 + 1);
+        y1 = MAX(y1, y0 + 1);
         double sum = 0;
         for (size_t row = y0; row < y1; row++)
           for (size_t col = x0; col < x1; col++)
