@@ -1,4 +1,7 @@
+mod backup;
 mod editorial;
+mod files;
+mod importer;
 mod learning;
 mod sessions;
 mod source_check;
@@ -409,23 +412,67 @@ async fn handler(State(app): State<Arc<App>>, req: Request) -> Response {
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    let data = PathBuf::from(env::var_os("PRAWKO_DATA").unwrap_or_else(|| "data".into()));
+    let arguments: Vec<String> = env::args().skip(1).collect();
+    let (data, arguments) = match arguments.as_slice() {
+        [option, path, rest @ ..] if option == "--data" => (PathBuf::from(path), rest),
+        args => (data, args),
+    };
+    let server_args = match arguments {
+        [] => arguments,
+        [command, rest @ ..] => match command.as_str() {
+            "serve" => rest,
+            "--port" | "--host" => arguments,
+            "import" => return importer::run(&data, rest),
+            "editorial" | "sources" | "batch" | "check-law" => {
+                return editorial::cli(&data, command, rest);
+            }
+            "backup" if rest == ["--help"] || rest == ["-h"] => {
+                println!("Usage: prawko [--data DIR] backup NEW_DIRECTORY");
+                return Ok(());
+            }
+            "backup" => {
+                let [target] = rest else {
+                    bail!("Usage: prawko [--data DIR] backup NEW_DIRECTORY")
+                };
+                return backup::run(&data, Path::new(target));
+            }
+            "--help" | "-h" => {
+                println!(
+                    "Usage: prawko [--data DIR] <command>
+
+  serve [--host HOST] [--port PORT]
+  import <check|sync|local|report|media|download>
+  sources [--refresh]
+  editorial <resume|report|queue|import|export|watch-sources>
+  batch <prepare|draft|report|export>
+  check-law
+  backup NEW_DIRECTORY
+
+The default command is serve. PRAWKO_DATA defaults to ./data.
+Use COMMAND --help for command-specific options."
+                );
+                return Ok(());
+            }
+            unknown => bail!("Unknown command: {unknown}. Run prawko --help."),
+        },
+    };
     let mut host = env::var("PRAWKO_HOST").unwrap_or_else(|_| "127.0.0.1".into());
     let mut port = env::var("PRAWKO_PORT").unwrap_or_else(|_| "8765".into());
-    let mut args = env::args().skip(1);
+    let mut args = server_args.iter().cloned();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--port" => port = args.next().context("Brak wartości --port")?,
             "--host" => host = args.next().context("Brak wartości --host")?,
             "--help" | "-h" => {
-                println!("prawko [--host ADRES] [--port PORT]");
+                println!("Usage: prawko serve [--host HOST] [--port PORT]");
                 return Ok(());
             }
             _ => bail!("Nieznany argument: {arg}"),
         }
     }
     let port: u16 = port.parse()?;
-    let data = PathBuf::from(env::var_os("PRAWKO_DATA").unwrap_or_else(|| "data".into()))
-        .canonicalize()?;
+    let data = data.canonicalize()?;
     let web =
         PathBuf::from(env::var_os("PRAWKO_WEB").unwrap_or_else(|| "web".into())).canonicalize()?;
     let mut db =

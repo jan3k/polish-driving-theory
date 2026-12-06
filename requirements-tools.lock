@@ -1,7 +1,0 @@
-av==19.0.2
-pillow==13.0.0
-pypdf==6.21.4
-playwright==1.60.0
-greenlet==3.2.5
-pyee==13.0.1
-typing_extensions==4.16.0

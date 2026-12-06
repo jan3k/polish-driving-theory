@@ -5,19 +5,16 @@ RUN mkdir -p src && echo 'fn main() {}' > src/main.rs && cargo build --release -
 
 FROM rust-deps AS rust-build
 COPY src/ src/
-COPY redakcja/ redakcja/
+COPY resources/ resources/
 RUN touch src/main.rs && cargo build --release --locked
 
-FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg curl ca-certificates tzdata && rm -rf /var/lib/apt/lists/*
-RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils && rm -rf /var/lib/apt/lists/*
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg curl ca-certificates tzdata poppler-utils && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=rust-build /build/target/release/prawko /usr/local/bin/prawko
-COPY backup.py server.py editorial.py source_check.py ./
-COPY importer/ importer/
-COPY redakcja/ redakcja/
 COPY content/ content/
 COPY web/ web/
-ENV PRAWKO_HOST=0.0.0.0 PYTHONUNBUFFERED=1
+ENV PRAWKO_HOST=0.0.0.0
 EXPOSE 8765
-CMD ["/usr/local/bin/prawko"]
+ENTRYPOINT ["/usr/local/bin/prawko"]
+CMD ["serve"]

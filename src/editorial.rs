@@ -5,7 +5,12 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
+mod batch;
 mod citations;
+mod commands;
+mod documents;
+mod watch;
+pub use commands::cli;
 mod validation;
 
 const STATUSES: [&str; 6] = [
@@ -272,7 +277,7 @@ fn review_question(db: &Connection, id: i64) -> Result<Value> {
     Ok(json!({"question":question,"explanation":explanation(db,id,rev)?,"work":work}))
 }
 
-fn set_topic(db: &Connection, body: &Value) -> Result<()> {
+fn set_topic(db: &Connection, body: &Value, origin: &str) -> Result<()> {
     let id = body["id"].as_i64().context("Podaj numer pytania.")?;
     let topic = body["topic"].as_str().unwrap_or("").trim();
     ensure!(
@@ -286,8 +291,8 @@ fn set_topic(db: &Connection, body: &Value) -> Result<()> {
     )?;
     ensure!(n == 1, "Pytanie ma inną rewizję.");
     db.execute(
-        "INSERT OR REPLACE INTO topic_assignments VALUES(?,?,?,'korekta właściciela')",
-        params![id, rev, topic],
+        "INSERT OR REPLACE INTO topic_assignments VALUES(?,?,?,?)",
+        params![id, rev, topic, origin],
     )?;
     Ok(())
 }
@@ -312,7 +317,7 @@ pub fn handle(
                 .context("Podaj numer pytania.")?,
         ),
         ("POST", "/api/admin/topic") => {
-            set_topic(db, body)?;
+            set_topic(db, body, "korekta właściciela")?;
             Ok(json!({"ok":true}))
         }
         ("POST", "/api/admin/explanation") => {

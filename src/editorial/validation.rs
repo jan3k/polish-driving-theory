@@ -13,20 +13,20 @@ use sha2::{Digest, Sha256};
 
 use super::{STATUSES, citations};
 
-static DOCUMENTS: LazyLock<HashMap<String, [String; 2]>> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../../redakcja/dokumenty.json"))
+pub(super) static DOCUMENTS: LazyLock<HashMap<String, [String; 2]>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../resources/documents.json"))
         .expect("registry of editorial documents")
 });
-static HTML_DIGESTS: LazyLock<Value> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../../redakcja/odciski-html.json"))
+pub(super) static HTML_DIGESTS: LazyLock<Value> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../resources/html-digests.json"))
         .expect("registered HTML snapshots")
 });
 
-fn hash(bytes: impl AsRef<[u8]>) -> String {
+pub(super) fn hash(bytes: impl AsRef<[u8]>) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-fn normalized(text: &str) -> String {
+pub(super) fn normalized(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -163,7 +163,7 @@ fn validate_complete(
     Ok(())
 }
 
-fn encode(value: &Value) -> String {
+pub(super) fn encode(value: &Value) -> String {
     match value {
         Value::Array(values) => format!(
             "[{}]",
