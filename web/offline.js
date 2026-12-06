@@ -16,6 +16,7 @@ import {
   busy,
   go,
 } from "./common.js";
+import { videoAnswerControl, bindVideoAnswerMode } from "./media-preference.js";
 import { feedbackHtml, optionLabel } from "./session.js";
 export const offlineAvailable = window.isSecureContext && "serviceWorker" in navigator && "caches" in window;
 export const offlineHint = window.isSecureContext
@@ -244,7 +245,7 @@ export async function offlineSession(ctx) {
         "Nauka offline",
         `${p.name} · Pytanie ${p.position + 1} z ${p.items.length}`,
       ) +
-      `<section class="panel session-card"><div class="question-meta">#${Number(q.id)} · ${Number(q.points)} pkt</div><h2>${esc(q.text)}</h2>${p.stale?.includes(q.id) ? notice("W katalogu jest nowsza wersja pytania lub opracowania. Otwórz aktualny zestaw online.") : ""}<div class="session-content"><div id="offline-media"></div><div class="answer-panel"><fieldset id="local-choices" class="answer-group ${q.kind === "TN" ? "binary-choices" : ""}" disabled><legend>${p.feedback ? "Odpowiedzi" : "Wybierz odpowiedź"}</legend>${Object.entries(
+      `<section class="panel session-card"><div class="question-meta">#${Number(q.id)} · ${Number(q.points)} pkt</div><h2>${esc(q.text)}</h2>${p.stale?.includes(q.id) ? notice("W katalogu jest nowsza wersja pytania lub opracowania. Otwórz aktualny zestaw online.") : ""}<div class="session-content"><div id="offline-media"></div><div class="answer-panel">${q.mediaType === "video" && !p.feedback ? videoAnswerControl : ""}<p id="local-media-status" class="hint" role="status" hidden></p><fieldset id="local-choices" class="answer-group ${q.kind === "TN" ? "binary-choices" : ""}" disabled><legend>${p.feedback ? "Odpowiedzi" : "Wybierz odpowiedź"}</legend>${Object.entries(
         q.options,
       )
         .map(
@@ -253,45 +254,66 @@ export async function offlineSession(ctx) {
         )
         .join("")}</fieldset>
   ${!p.feedback ? `<label class="standalone-field">Pewność<select id="local-confidence"><option value="">Bez oceny</option><option value="sure">Wiem</option><option value="uncertain">Waham się</option><option value="guess">Zgaduję</option></select></label><button id="local-submit" class="button primary" disabled>Zatwierdź odpowiedź</button>` : ""}</div></div></section><div id="local-feedback"></div><a class="text-link block" href="#/offline">Wróć do pakietów</a>`;
-    const ready = () => {
-      if (ctx.alive() && !p.feedback) $("#local-choices").disabled = false;
-    };
-    if (q.mediaUrl) {
-      const res = await (await caches.open(cacheName(p.id))).match(q.mediaUrl);
-      if (!ctx.alive()) return;
-      if (!res) {
-        $("#offline-media").innerHTML = notice(
-          "Brakuje pliku w pamięci urządzenia. Pobierz pakiet ponownie.",
-        );
+    const mediaBox = $("#offline-media"),
+      choices = $("#local-choices"),
+      submit = $("#local-submit"),
+      preference = $("#video-answer-mode"),
+      status = $("#local-media-status");
+    let ready = !q.mediaUrl, failed = false, saving = false;
+    const current = () => ctx.alive() && mediaBox.isConnected;
+    const immediate = () => preference?.value === "immediate";
+
+    function refreshChoices() {
+      if (!current()) return;
+      choices.disabled = !!p.feedback || saving || failed || (!ready && !immediate());
+      if (submit) submit.disabled = choices.disabled || !choice;
+      status.hidden = !preference || ready || failed;
+      if (!status.hidden)
+        status.textContent = immediate()
+          ? "Film się ładuje. Możesz już odpowiedzieć."
+          : "Odpowiedzi pojawią się po załadowaniu pierwszej klatki.";
+    }
+
+    function unavailable(message) {
+      if (!current()) return;
+      failed = true;
+      mediaBox.classList.remove("media-box");
+      mediaBox.innerHTML = notice(message);
+      refreshChoices();
+    }
+
+    async function loadMedia() {
+      const cache = await caches.open(cacheName(p.id));
+      const response = await cache.match(q.mediaUrl);
+      if (!current()) return;
+      if (!response) {
+        unavailable("Brakuje pliku w pamięci urządzenia. Pobierz pakiet ponownie.");
         return;
       }
-      blobUrl = URL.createObjectURL(await res.blob());
-      if (!ctx.alive()) {
-        URL.revokeObjectURL(blobUrl);
-        return;
-      }
-      $("#offline-media").className = "media-box";
-      const m = document.createElement(
-        q.mediaType === "image" ? "img" : "video",
-      );
+      const blob = await response.blob();
+      if (!current()) return;
+      blobUrl = URL.createObjectURL(blob);
+      mediaBox.className = "media-box";
+      const m = document.createElement(q.mediaType === "image" ? "img" : "video");
       if (m.tagName === "IMG") m.alt = "Materiał do pytania";
       else {
         m.controls = true;
         m.playsInline = true;
+        m.preload = "auto";
       }
-      m.addEventListener(m.tagName === "IMG" ? "load" : "loadeddata", ready, {
-        once: true,
-      });
-      m.onerror = () => {
-        if (ctx.alive()) {
-          $("#local-choices").disabled = true;
-          if ($("#local-submit")) $("#local-submit").disabled = true;
-          tell("Materiał jest niedostępny. Próba nie została oceniona.");
-        }
-      };
+      m.addEventListener(m.tagName === "IMG" ? "load" : "loadeddata", () => {
+        ready = true;
+        refreshChoices();
+      }, { once: true });
+      m.onerror = () => unavailable("Nie udało się odczytać materiału. Pobierz pakiet ponownie.");
       m.src = blobUrl;
-      $("#offline-media").append(m);
-    } else ready();
+      mediaBox.append(m);
+    }
+
+    if (preference) bindVideoAnswerMode(refreshChoices);
+    refreshChoices();
+    if (q.mediaUrl)
+      loadMedia().catch(() => unavailable("Nie udało się odczytać materiału. Pobierz pakiet ponownie."));
     if (p.feedback) {
       $("#local-feedback").innerHTML =
         feedbackHtml(q, {
@@ -322,7 +344,7 @@ export async function offlineSession(ctx) {
         $$("[data-k]").forEach((b) =>
           b.setAttribute("aria-pressed", String(b === el)),
         );
-        $("#local-submit").disabled = false;
+        refreshChoices();
       }),
     );
     action(
@@ -333,8 +355,10 @@ export async function offlineSession(ctx) {
     action(
       $("#local-submit"),
       "click",
-      busy($("#local-submit"), async () => {
-        if (!choice || $("#local-choices").disabled) return;
+      async () => {
+        if (!choice || choices.disabled || saving) return;
+        saving = true;
+        refreshChoices();
         const at = Date.now(),
           attempt = {
             id: crypto.randomUUID(),
@@ -345,28 +369,33 @@ export async function offlineSession(ctx) {
             at,
             timeMs: Math.max(0, at - opened),
           };
-        await write(["packs", "attempts"], (tx) => {
-          const ps = tx.objectStore("packs");
-          const req = ps.get(p.id);
-          req.onsuccess = () => {
-            const saved = req.result;
-            if (!saved || saved.position !== p.position || saved.feedback) {
-              p = saved || p;
-              return;
-            }
-            saved.feedback = {
-              selected: choice,
-              correct: choice === item.answer,
+        try {
+          await write(["packs", "attempts"], (tx) => {
+            const ps = tx.objectStore("packs");
+            const req = ps.get(p.id);
+            req.onsuccess = () => {
+              const saved = req.result;
+              if (!saved || saved.position !== p.position || saved.feedback) {
+                p = saved || p;
+                return;
+              }
+              saved.feedback = {
+                selected: attempt.choice,
+                correct: attempt.choice === item.answer,
+              };
+              saved.correct += Number(saved.feedback.correct);
+              ps.put(saved);
+              tx.objectStore("attempts").add(attempt);
+              p = saved;
             };
-            saved.correct += Number(saved.feedback.correct);
-            ps.put(saved);
-            tx.objectStore("attempts").add(attempt);
-            p = saved;
-          };
-        });
+          });
+        } finally {
+          saving = false;
+          refreshChoices();
+        }
         await draw();
         syncAttempts().catch(() => {});
-      }),
+      },
     );
   }
   await draw();
