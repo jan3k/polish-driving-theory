@@ -14,7 +14,7 @@ import {
   linkSource,
 } from "./common.js";
 import { lookupForm, bindLookup } from "./editor.js";
-import { videoAnswerControl, bindVideoAnswerMode } from "./media-preference.js";
+import { videoPreferenceControls, bindVideoPreferences } from "./media-preference.js";
 import { feedbackModeControl, bindFeedbackMode } from "./feedback-mode.js";
 import { statuses } from "./session.js";
 let token = "";
@@ -30,9 +30,9 @@ function download(name, obj) {
 }
 export async function settings(ctx) {
   main.innerHTML = heading("Ustawienia") +
-    `<div class="settings-grid"><section class="panel"><h2>Odpowiedzi w nauce</h2><div class="form-stack">${feedbackModeControl}${videoAnswerControl}</div><p class="hint">Ustawienia dotyczą nauki, zaliczeń działów i pakietów offline w tej przeglądarce.</p></section></div>`;
+    `<div class="settings-grid"><section class="panel"><h2>Odpowiedzi i filmy</h2><div class="form-stack">${feedbackModeControl}${videoPreferenceControls}</div><p class="hint">Ustawienia dotyczą nauki, zaliczeń działów i pakietów offline w tej przeglądarce.</p></section></div>`;
   bindFeedbackMode();
-  bindVideoAnswerMode();
+  bindVideoPreferences();
   const grid = $(".settings-grid");
   let dashboard;
   try {

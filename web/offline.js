@@ -22,6 +22,7 @@ import {
 import {
   answersBeforeVideoLoads,
   bindVideoSpeed,
+  tryStudyAutoplay,
   videoSpeedControl,
 } from "./media-preference.js";
 import { isQuickFeedback, scheduleQuickAdvance } from "./feedback-mode.js";
@@ -362,8 +363,10 @@ export async function offlineSession(ctx) {
         m.preload = "auto";
       }
       m.addEventListener(m.tagName === "IMG" ? "load" : "loadeddata", () => {
+        if (!current() || !m.isConnected) return;
         ready = true;
         refreshChoices();
+        if (isVideo && !p.feedback && !saving) tryStudyAutoplay(m);
       }, { once: true });
       m.onerror = () => unavailable("Nie udało się odczytać materiału. Pobierz pakiet ponownie.");
       m.src = blobUrl;
