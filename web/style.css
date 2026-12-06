@@ -704,6 +704,14 @@ h3 {
   padding: 10px 0;
   font-size: 14px;
 }
+.open-sessions .history-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 16px;
+  min-height: 44px;
+}
+.open-sessions .history-row b {
+  font-variant-numeric: tabular-nums;
+}
 .kv span {
   color: var(--muted);
 }
