@@ -100,7 +100,7 @@ export async function checkVideoTiming(browser, { url, db }, videoCase) {
           await expect(page.locator(".study-hint")).toBeVisible();
         }
         if (timing === "immediate" && ["T", "N"].includes(videoCase.answer)) {
-          await page.keyboard.press(videoCase.answer === "T" ? "y" : "n");
+          await page.keyboard.press(videoCase.answer === "T" ? "p" : "l");
         } else {
           await answer.click();
           await page.locator("#submit-choice").click();
@@ -171,7 +171,7 @@ export async function checkExamVideo(page, { url, db }) {
   await expect(page.locator("#video-answer-mode")).toHaveCount(0);
   await expect(page.locator("#feedback-mode")).toHaveCount(0);
   await expect(page.locator("#media-box")).toBeHidden();
-  await page.keyboard.press("y");
+  await page.keyboard.press("p");
   await expect(page.locator("[data-choice]")).toHaveCount(0);
   await expectSpeed(page, 1);
   const media = page.locator("video");
@@ -204,7 +204,7 @@ export async function checkExamVideo(page, { url, db }) {
   assert.ok(await media.evaluate(m => m.paused && !m.controls));
   await expect(page.locator(".feedback")).toHaveCount(0);
   await expect(page.locator("#feedback-mode, .answer.correct")).toHaveCount(0);
-  await page.keyboard.press("y");
+  await page.keyboard.press("p");
   await expect(page.locator(".session-progress")).toContainText("Pytanie 2 z 32");
   assert.equal(db.prepare("SELECT selected FROM study_item WHERE sid=? AND round=1 AND pos=1 AND submitted IS NOT NULL").get(session.id).selected, "T");
   await expect(page.locator("#feedback-mode, .feedback, .answer.correct")).toHaveCount(0);
