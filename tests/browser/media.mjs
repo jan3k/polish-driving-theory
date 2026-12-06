@@ -68,8 +68,10 @@ export async function checkVideoTiming(browser, { url, db }, videoCase) {
     await page.goto(url + "/#/ustawienia");
     const mode = page.locator("#video-answer-mode");
     await expect(mode).toHaveValue("ready");
-    for (const scenario of ["ready", "switch", "immediate"]) {
-      const studyMode = scenario === "immediate" ? "mastery" : "study";
+    for (const [studyMode, timing] of [["study", "ready"], ["study", "immediate"], ["mastery", "immediate"]]) {
+      await mode.selectOption(timing);
+      await page.reload();
+      await expect(mode).toHaveValue(timing);
       const session = await (await page.request.post(url + "/api/sessions", { data: { ids: [videoCase.id], mode: studyMode } })).json();
       assert.equal(session.mode, studyMode);
       const gate = Promise.withResolvers();
@@ -79,23 +81,20 @@ export async function checkVideoTiming(browser, { url, db }, videoCase) {
         await Promise.all([page.waitForRequest("**/media/**"), page.goto(url + "/#/sesja/" + session.id, { waitUntil: "commit" })]);
         const video = page.locator("#question-media");
         await expect(video).toBeAttached();
-        await expect(mode).toHaveValue(scenario === "immediate" ? "immediate" : "ready");
+        await expect(mode).toHaveCount(0);
         assert.equal(await video.evaluate(m => m.readyState), 0);
-        if (scenario !== "immediate") {
+        if (timing === "ready") {
           assert.ok(await page.locator("[data-choice]").evaluateAll(nodes => nodes.every(b => b.disabled || b.closest("[inert], :disabled, [hidden]"))));
-        }
-        if (scenario === "ready") {
           gate.resolve();
           await until(page, () => document.querySelector("#question-media")?.readyState >= 2);
           assert.ok(await video.evaluate(m => m.paused && !m.ended));
-        } else if (scenario === "switch") {
-          await mode.selectOption("immediate");
         }
         await page.locator('[data-choice="' + videoCase.answer + '"]').click({ timeout: 5000 });
         await page.locator("#submit-choice").click();
         const feedback = page.getByRole("heading", { name: "Poprawna odpowiedź" });
         await expect(feedback).toBeVisible();
-        if (scenario !== "ready") {
+        await expect(mode).toHaveCount(0);
+        if (timing === "immediate") {
           assert.equal(await video.evaluate(m => m.readyState), 0);
           gate.resolve();
           await until(page, () => document.querySelector("#question-media")?.readyState >= 2);
@@ -107,8 +106,7 @@ export async function checkVideoTiming(browser, { url, db }, videoCase) {
       }
       assert.equal(db.prepare("SELECT COUNT(*) AS n FROM study_attempt WHERE sid=?").get(session.id).n, 1);
       await page.goto(url + "/#/ustawienia");
-      await page.reload();
-      await expect(mode).toHaveValue(scenario === "ready" ? "ready" : "immediate");
+      await expect(mode).toHaveValue(timing);
     }
   } finally {
     await ctx.close();

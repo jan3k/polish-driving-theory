@@ -121,6 +121,9 @@ export async function checkOffline(page, { url, db, web, stop, start }) {
     WHERE q.active AND a.status='ready' AND lower(q.media) LIKE '%.wmv' AND q.topic != '' AND q.kind='TN'
     GROUP BY q.topic,q.kind,q.points HAVING COUNT(DISTINCT a.path)>=2 ORDER BY COUNT(*),MIN(q.id) LIMIT 1`).get();
   assert.ok(subset);
+  const mode = page.locator("#video-answer-mode");
+  await page.goto(url + "/#/ustawienia");
+  await mode.selectOption("ready");
   await downloadPack(page, url, "video", subset);
   await page.evaluate(() => {
     const match = Cache.prototype.match;
@@ -139,14 +142,19 @@ export async function checkOffline(page, { url, db, web, stop, start }) {
   try {
     await study.click();
     await until(page, () => window.awaitingCachedVideo === true);
-    const mode = page.locator("#video-answer-mode");
+    const videoPackUrl = page.url();
     const first = page.locator("[data-k]").first();
-    await mode.selectOption("ready");
+    await expect(mode).toHaveCount(0);
     await expect(first).toBeDisabled();
     await page.locator("#main").focus();
     await page.keyboard.press("y");
     await expect(page.locator('[data-k="T"]')).toHaveAttribute("aria-pressed", "false");
+    await page.goto(url + "/#/ustawienia");
+    await expect(mode).toHaveValue("ready");
     await mode.selectOption("immediate");
+    await page.goto(videoPackUrl);
+    await expect(first).toBeEnabled();
+    await expect(mode).toHaveCount(0);
     await page.locator("#local-confidence").focus();
     await page.keyboard.press("n");
     await expect(page.locator("#local-submit")).toBeDisabled();
@@ -159,6 +167,7 @@ export async function checkOffline(page, { url, db, web, stop, start }) {
     await page.locator("#local-submit").click();
     const feedback = page.locator("#local-feedback .feedback");
     await expect(feedback).toBeVisible();
+    await expect(mode).toHaveCount(0);
     await expect(page.locator("#offline-media video")).toHaveCount(0);
     await page.evaluate(() => window.releaseCachedVideo());
     await until(page, () => document.querySelector("#offline-media video")?.readyState >= 2);
@@ -192,5 +201,5 @@ export async function checkOffline(page, { url, db, web, stop, start }) {
   await page.goto(url + "/#/offline");
   await clearPack(page);
   await page.goto(url + "/#/ustawienia");
-  await page.locator("#video-answer-mode").selectOption("ready");
+  await mode.selectOption("ready");
 }

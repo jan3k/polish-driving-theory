@@ -19,9 +19,8 @@ import {
   go,
 } from "./common.js";
 import {
-  bindVideoAnswerMode,
+  answersBeforeVideoLoads,
   bindVideoSpeed,
-  videoAnswerControl,
   videoSpeedControl,
 } from "./media-preference.js";
 import { isQuickFeedback, scheduleQuickAdvance } from "./feedback-mode.js";
@@ -282,7 +281,7 @@ export async function offlineSession(ctx) {
         "Nauka offline",
         `${p.name} · Pytanie ${p.position + 1} z ${p.items.length}`,
       ) +
-      `<section class="panel session-card"><div class="question-meta">#${Number(q.id)} · ${Number(q.points)} pkt</div><h2>${esc(q.text)}</h2>${p.stale?.includes(q.id) ? notice("W katalogu jest nowsza wersja pytania lub opracowania. Otwórz aktualny zestaw online.") : ""}<div class="session-content"><div id="offline-media"></div><div class="answer-panel">${q.mediaType === "video" && !p.feedback ? videoAnswerControl : ""}<p id="local-media-status" class="hint" role="status" hidden></p><fieldset id="local-choices" class="answer-group ${q.kind === "TN" ? "binary-choices" : ""}" disabled><legend>${p.feedback ? "Odpowiedzi" : "Wybierz odpowiedź"}</legend>${Object.entries(
+      `<section class="panel session-card"><div class="question-meta">#${Number(q.id)} · ${Number(q.points)} pkt</div><h2>${esc(q.text)}</h2>${p.stale?.includes(q.id) ? notice("W katalogu jest nowsza wersja pytania lub opracowania. Otwórz aktualny zestaw online.") : ""}<div class="session-content"><div id="offline-media"></div><div class="answer-panel"><p id="local-media-status" class="hint" role="status" hidden></p><fieldset id="local-choices" class="answer-group ${q.kind === "TN" ? "binary-choices" : ""}" disabled><legend>${p.feedback ? "Odpowiedzi" : "Wybierz odpowiedź"}</legend>${Object.entries(
         q.options,
       )
         .map(
@@ -297,19 +296,19 @@ export async function offlineSession(ctx) {
     const mediaBox = $("#offline-media"),
       choices = $("#local-choices"),
       submit = $("#local-submit"),
-      preference = $("#video-answer-mode"),
       status = $("#local-media-status");
     let ready = !q.mediaUrl, failed = false, saving = false;
     const current = () => ctx.alive() && mediaBox.isConnected;
-    const immediate = () => preference?.value === "immediate";
+    const isVideo = q.mediaType === "video";
 
     function refreshChoices() {
       if (!current()) return;
-      choices.disabled = !!p.feedback || saving || failed || (!ready && !immediate());
+      const immediate = isVideo && answersBeforeVideoLoads();
+      choices.disabled = !!p.feedback || saving || failed || (!ready && !immediate);
       if (submit) submit.disabled = choices.disabled || !choice;
-      status.hidden = !!p.feedback || !preference || ready || failed;
+      status.hidden = !!p.feedback || !isVideo || ready || failed;
       if (!status.hidden)
-        status.textContent = immediate()
+        status.textContent = immediate
           ? "Film się ładuje. Możesz już odpowiedzieć."
           : "Odpowiedzi pojawią się po załadowaniu pierwszej klatki.";
     }
@@ -363,7 +362,6 @@ export async function offlineSession(ctx) {
       }
     }
 
-    if (preference) bindVideoAnswerMode(refreshChoices);
     refreshChoices();
     if (q.mediaUrl)
       loadMedia().catch(() => unavailable("Nie udało się odczytać materiału. Pobierz pakiet ponownie."));
@@ -372,7 +370,6 @@ export async function offlineSession(ctx) {
       const panel = $("#local-feedback");
       if (quick) {
         $("#local-actions")?.remove();
-        preference?.closest("label")?.remove();
         choices.disabled = true;
         choices.classList.add("quick-answer-feedback");
         $("legend", choices).textContent = "Odpowiedzi";
