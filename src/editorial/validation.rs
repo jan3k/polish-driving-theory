@@ -41,6 +41,10 @@ fn validate_reference(data: &Path, record: &Value) -> Result<()> {
         .join("sources")
         .join(key)
         .with_extension(if pdf { "pdf" } else { "html" });
+    ensure!(
+        path.is_file() && path.with_extension("txt").is_file(),
+        "Pobierz dokument źródłowy i jego tekst przed zatwierdzeniem."
+    );
     let raw = fs::read(&path).context("Pobierz dokument źródłowy przed zatwierdzeniem.")?;
     let text = fs::read_to_string(path.with_extension("txt"))
         .context("Brakuje tekstu dokumentu źródłowego.")?
@@ -265,5 +269,49 @@ mod tests {
             encode(&input),
             r#"{"x": [4, {"a": "ą", "z": true}], "y": 1e-05, "ż": true}"#
         );
+    }
+
+    #[test]
+    fn checks_evidence_before_saving_and_keeps_reverted_versions() {
+        let db = Connection::open_in_memory().unwrap();
+        super::super::init(&db).unwrap();
+        db.execute_batch(r#"CREATE TABLE questions(id INTEGER,rev TEXT,answer TEXT,options TEXT,media TEXT,active INT);
+            CREATE TABLE assets(name TEXT,status TEXT,sha256 TEXT);
+            INSERT INTO questions VALUES(42,'v1','N','{"T":"Tak","N":"Nie"}','film.wmv',1);
+            INSERT INTO assets VALUES('film.wmv','ready','hash');"#).unwrap();
+        let data = std::env::temp_dir().join(format!("prawko-editorial-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(data.join("sources")).unwrap();
+        fs::write(data.join("sources/PoRD.pdf"), b"fixture").unwrap();
+        fs::write(
+            data.join("sources/PoRD.txt"),
+            "Art. 19. 1. Kierujący pojazdem...",
+        )
+        .unwrap();
+        let record = serde_json::json!({"id":42,"rev":"v1","answer":"N","status":"source_checked",
+            "source":"PoRD","url":DOCUMENTS["PoRD"][1],"unit":"art. 19 ust. 1","source_sha256":hash(b"fixture"),
+            "verified_on":"2026-12-06","source_as_of":"2026-12-06","reviewer":"redakcja","reviewer_type":"ai",
+            "summary":"Opis wyniku.","options":{"T":"Powód odrzucenia.","N":"Powód wyboru."},"media_evidence":"Szczegół materiału wideo.","media_sha256":"hash"});
+        save(&db, &data, &record).unwrap();
+        for (k, v) in [
+            ("source_sha256", "000000"),
+            ("unit", "art. 19 ust. 999"),
+            ("media_sha256", "inna"),
+            ("status", "human_reviewed"),
+        ] {
+            let mut invalid = record.clone();
+            invalid[k] = v.into();
+            assert!(save(&db, &data, &invalid).is_err());
+        }
+        let mut human = record.clone();
+        human["status"] = "human_reviewed".into();
+        human["reviewer_type"] = "human".into();
+        for version in [&human, &human, &record, &record] {
+            save(&db, &data, version).unwrap();
+        }
+        let count: i64 = db
+            .query_row("SELECT COUNT(*) FROM editorial_history", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, 3);
+        fs::remove_dir_all(&data).unwrap();
     }
 }

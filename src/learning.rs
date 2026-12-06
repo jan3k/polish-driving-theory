@@ -697,6 +697,20 @@ fn backup(db: &Connection) -> Result<Value> {
     Ok(json!({"format":"prawko-progress-v1","createdAt":now_ms(),"tables":tables}))
 }
 
+// Progress files contain SQLite scalar values, including literal text with quotes.
+// Binding serde_json::Value directly would JSON-encode strings a second time.
+fn backup_scalar(v: &Value) -> Result<rusqlite::types::Value> {
+    use rusqlite::types::Value as Sql;
+    Ok(match v {
+        Value::Null => Sql::Null,
+        Value::String(s) => Sql::Text(s.clone()),
+        Value::Bool(v) => Sql::Integer(i64::from(*v)),
+        Value::Number(n) if n.is_i64() => Sql::Integer(n.as_i64().unwrap()),
+        Value::Number(n) if n.is_f64() => Sql::Real(n.as_f64().unwrap()),
+        _ => bail!("Nieprawidłowe dane w kopii zapasowej."),
+    })
+}
+
 fn restore(db: &Connection, data: &Value) -> Result<Value> {
     let tables = data["tables"]
         .as_object()
@@ -786,14 +800,12 @@ fn restore(db: &Connection, data: &Value) -> Result<Value> {
                     "Nieprawidłowa próba w kopii."
                 );
             }
-            ensure!(
-                row.values().all(|v| !v.is_array() && !v.is_object()),
-                "Nieprawidłowe dane w kopii zapasowej."
-            );
-            stmt.execute(params_from_iter(
-                columns.iter().map(|k| row.get(k).unwrap_or(&Value::Null)),
-            ))
-            .map_err(|_| anyhow!("Nieprawidłowe dane w kopii zapasowej."))?;
+            let values = columns
+                .iter()
+                .map(|k| backup_scalar(row.get(k).unwrap_or(&Value::Null)))
+                .collect::<Result<Vec<_>>>()?;
+            stmt.execute(params_from_iter(values))
+                .map_err(|_| anyhow!("Nieprawidłowe dane w kopii zapasowej."))?;
         }
     }
     Ok(json!({"ok":true}))
@@ -905,5 +917,91 @@ pub fn handle(
         ("GET", "/api/backup") => backup(db),
         ("POST", "/api/restore") => restore(db, body),
         _ => Err(crate::not_found("Nieznany adres API.")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture() -> Result<Connection> {
+        let db = Connection::open_in_memory()?;
+        db.execute_batch("CREATE TABLE questions(id INTEGER PRIMARY KEY, rev TEXT, text TEXT, options TEXT,
+                       answer TEXT, scope TEXT, kind TEXT, points INTEGER, media TEXT, topic TEXT, issue TEXT, active INTEGER);
+            CREATE TABLE assets(name TEXT PRIMARY KEY, path TEXT, status TEXT, bytes INTEGER, fingerprint TEXT, details TEXT);
+            CREATE TABLE asset_versions(name TEXT, fingerprint TEXT, path TEXT);
+            INSERT INTO questions VALUES(42,'r1','Czy możesz skręcić?', '{\"T\":\"Tak\",\"N\":\"Nie\"}',
+                 'T','basic','TN',3,'','Manewry','',1);")?;
+        init(&db)?;
+        crate::editorial::init(&db)?;
+        Ok(db)
+    }
+
+    #[test]
+    fn offline_retries_and_revision_changes() -> Result<()> {
+        let db = fixture()?;
+        let pack = offline_pack(&db, &config(&json!({"ids":[42]}))?)?;
+        let item = &pack["items"][0];
+        assert_eq!(item["answer"], "T");
+        let versions =
+            json!([{"id":42,"rev":"r1","explanationVersion":item["explanationVersion"]}]);
+        assert_eq!(offline_status(&db, &versions)?, json!({"stale":[]}));
+        let id = "ef91055c-1598-43df-ae1d-061c89b2ea2a";
+        let mut batch =
+            json!([{"id":id,"questionId":42,"rev":"r1","choice":"T","confidence":"sure"}]);
+        assert_eq!(
+            offline_sync(&db, &batch)?,
+            json!({"accepted":[id],"stale":[]})
+        );
+        assert_eq!(dashboard(&db)?["solved"], 1);
+        db.execute("UPDATE questions SET rev='r2', answer='N'", [])?;
+        assert_eq!(offline_status(&db, &versions)?, json!({"stale":[42]}));
+        assert_eq!(
+            offline_sync(&db, &batch)?,
+            json!({"accepted":[id],"stale":[id]})
+        );
+        let progress = dashboard(&db)?;
+        assert_eq!(progress["solved"], 0);
+        assert_eq!(progress["changed"], 1);
+        let late_id = "bf3f594f-7cbf-4105-908d-41dd45f37541";
+        let mut late_upload = batch.clone();
+        late_upload[0]["id"] = json!(late_id);
+        assert_eq!(
+            offline_sync(&db, &late_upload)?,
+            json!({"accepted":[late_id],"stale":[late_id]})
+        );
+        let correct: bool = db.query_row(
+            "SELECT correct FROM study_attempt WHERE id=?",
+            [late_id],
+            |r| r.get(0),
+        )?;
+        assert!(correct, "An old pack must be graded with its original key");
+        batch[0]["choice"] = json!("N");
+        assert!(offline_sync(&db, &batch).is_err());
+        let count: i64 =
+            db.query_row("SELECT count(*) FROM study_attempt", [], |row| row.get(0))?;
+        assert_eq!(count, 2);
+        Ok(())
+    }
+
+    #[test]
+    fn progress_round_trip_and_legacy_cursor_merge() -> Result<()> {
+        let db = fixture()?;
+        let mark_body = json!({"note":"Łuk \"A\"\nB","bookmarked":true,"problem":"Treść uwagi"});
+        mark(&db, 42, &mark_body)?;
+        offline_pack(&db, &config(&json!({"ids":[42]}))?)?;
+        crate::sessions::handle(&db, "POST", "/api/sessions", &json!({"ids":[42]}))?;
+        let original = backup(&db)?;
+        let mut older = original.clone();
+        let session = &mut older["tables"]["study_session"][0];
+        session.as_object_mut().unwrap().remove("media_started");
+        let target = fixture()?;
+        restore(&target, &older)?;
+        assert_eq!(backup(&target)?["tables"], original["tables"]);
+        target.execute("UPDATE study_session SET updated=updated+1", [])?;
+        target.execute("UPDATE study_item SET selected='T'", [])?;
+        restore(&target, &older)?;
+        assert_eq!(backup(&target)?["tables"]["study_item"][0]["selected"], "T");
+        Ok(())
     }
 }

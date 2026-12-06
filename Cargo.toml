@@ -7,6 +7,9 @@ publish = false
 
 [dependencies]
 anyhow = "1"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+http-body-util = "0.1"
+calamine = "0.35"
 chrono = "0.4"
 chrono-tz = "0.10"
 mime_guess = "2"
@@ -14,11 +17,12 @@ percent-encoding = "2"
 rand = "0.8"
 regex = "1"
 rusqlite = { version = "0.37", features = ["bundled", "serde_json"] }
+scraper = "0.24"
 serde = { version = "1", features = ["derive"] }
-
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
 subtle = "2"
-tiny_http = "0.12"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "fs", "io-util"] }
+tokio-util = { version = "0.7", features = ["io"] }
 url = "2"
 uuid = { version = "1", features = ["v4"] }
