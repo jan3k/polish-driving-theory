@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { expect } from "@playwright/test";
 import { until } from "./media.mjs";
+import { answerQuickly } from "./quick-feedback.mjs";
 
 async function downloadPack(page, url, media, subset) {
   await page.goto(url + "/#/kreator");
@@ -26,6 +27,34 @@ async function downloadPack(page, url, media, subset) {
 async function clearPack(page) {
   await page.getByRole("button", { name: "Usuń", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Nie masz jeszcze pakietów" })).toBeVisible();
+}
+
+export async function checkQuickOffline(page, { url, db, stop, start }) {
+  const subset = db.prepare(`SELECT topic,kind,points FROM questions WHERE active AND media='' AND topic!=''
+    GROUP BY topic,kind,points HAVING COUNT(*)=2 ORDER BY MIN(id) LIMIT 1`).get();
+  assert.ok(subset);
+  const baseline = db.prepare("SELECT COUNT(*) AS n FROM study_attempt WHERE mode='offline'");
+  const previous = baseline.get().n;
+  await downloadPack(page, url, "none", subset);
+  await stop();
+  try {
+    await page.getByRole("link", { name: "Ucz się", exact: true }).click();
+    await expect(page.locator("main")).toContainText("Pytanie 1 z 2");
+    await answerQuickly(page, db, false, true);
+    await expect(page.locator("main")).toContainText("Pytanie 2 z 2");
+    await answerQuickly(page, db, true, true);
+    await expect(page.getByRole("heading", { name: "Podsumowanie offline" })).toBeVisible();
+    await expect(page.locator(".progress-number")).toHaveText("1 / 2");
+    await page.getByRole("link", { name: "Wróć do pakietów" }).click();
+    await expect(page.locator(".offline-status p")).toContainText("2");
+  } finally {
+    await start();
+  }
+  await page.locator("#sync").click();
+  await expect(page.locator(".offline-status p")).toContainText("0");
+  await page.locator("#sync").click();
+  assert.equal(baseline.get().n, previous + 2);
+  await clearPack(page);
 }
 
 export async function checkOffline(page, { url, db, web, stop, start }) {

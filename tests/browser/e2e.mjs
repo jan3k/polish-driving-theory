@@ -5,7 +5,8 @@ import { withFixture } from "./fixture.mjs";
 import { checkHttp } from "./http.mjs";
 import { checkTheme, checkStudy } from "./navigation.mjs";
 import { checkVideoTiming, checkFailures, checkExamVideo } from "./media.mjs";
-import { checkOffline } from "./offline.mjs";
+import { checkOffline, checkQuickOffline } from "./offline.mjs";
+import { checkQuickFeedback } from "./quick-feedback.mjs";
 import { checkAdmin } from "./editor.mjs";
 
 const { values } = parseArgs({ options: {
@@ -38,6 +39,9 @@ await withFixture(values, async fixture => {
       await checkStudy(page, url, cases, mobile, values.screenshot);
       console.log("Navigation, study sessions, and video preferences passed");
       await checkOffline(page, fixture);
+      await checkQuickFeedback(page, fixture);
+      await checkQuickOffline(page, fixture);
+      console.log("Quick feedback, automatic progression, and offline scoring passed");
       await checkAdmin(page, fixture);
       console.log("Offline packages, synchronization, and editorial checks passed");
       await checkFailures(page, fixture);
