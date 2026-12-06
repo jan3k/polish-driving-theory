@@ -1,0 +1,24 @@
+[package]
+name = "prawko"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+
+[dependencies]
+anyhow = "1"
+chrono = "0.4"
+chrono-tz = "0.10"
+mime_guess = "2"
+percent-encoding = "2"
+rand = "0.8"
+regex = "1"
+rusqlite = { version = "0.37", features = ["bundled", "serde_json"] }
+serde = { version = "1", features = ["derive"] }
+
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+subtle = "2"
+tiny_http = "0.12"
+url = "2"
+uuid = { version = "1", features = ["v4"] }
