@@ -1,0 +1,44 @@
+@media (prefers-reduced-motion: no-preference) {
+  .button,
+  .answer,
+  .history-row,
+  #nav a,
+  #quick-nav a {
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease,
+      box-shadow 140ms ease, translate 140ms ease;
+  }
+
+  .button:active:not(:disabled),
+  .answer:active:not(:disabled) {
+    translate: 0 1px;
+  }
+
+  .feedback {
+    animation: feedback-arrives 200ms ease-out;
+  }
+
+  .session-card {
+    animation: question-arrives 160ms ease-out;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .button:not(:disabled):hover > svg:last-child,
+    .history-row:hover > svg:last-child {
+      translate: 2px 0;
+    }
+    .button > svg:last-child,
+    .history-row > svg:last-child {
+      transition: translate 160ms ease-out;
+    }
+  }
+}
+
+@keyframes feedback-arrives {
+  from { opacity: .9; translate: 0 4px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes question-arrives {
+  from { translate: 0 3px; }
+  to { translate: 0 0; }
+}

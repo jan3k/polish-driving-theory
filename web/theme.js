@@ -18,7 +18,7 @@ window.prawkoTheme = (() => {
     const theme = dark ? "dark" : "light";
     document.documentElement.dataset.theme = theme;
     document.querySelector('meta[name="color-scheme"]').content = theme;
-    document.querySelector('meta[name="theme-color"]').content = dark ? "#151c18" : "#f4f6f2";
+    document.querySelector('meta[name="theme-color"]').content = dark ? "#111c2a" : "#f5f4ef";
     window.dispatchEvent(new Event("prawko-theme-change"));
   }
 

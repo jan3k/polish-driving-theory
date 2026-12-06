@@ -162,6 +162,49 @@ fn exam_timeouts_and_media_failures_do_not_grade_undelivered_video() -> Result<(
 }
 
 #[test]
+fn study_can_select_before_video_loads_without_changing_exam_or_image_rules() -> Result<()> {
+    let db = database()?;
+    db.execute_batch(
+        "INSERT INTO assets VALUES ('film.wmv','film.mp4','ready',10,'v','{}');
+        INSERT INTO asset_versions VALUES ('film.wmv','v','film.mp4');
+        UPDATE questions SET media='film.wmv';",
+    )?;
+    let early = json!({"action":"select", "choice":"T", "beforeVideo":true});
+    for mode in ["study", "mastery"] {
+        let s = create(&db, json!({"mode":mode, "ids":[1], "timed":true}))?;
+        let wait = send(&db, &s, json!({"action":"select", "choice":"T"}), START)?;
+        assert_eq!(wait["phase"], "loading");
+        assert!(wait["selected"].is_null() && wait["deadline"].is_null());
+        let chosen = send(&db, &s, early.clone(), START + 10_000)?;
+        assert_eq!(chosen["phase"], "answer");
+        assert_eq!(chosen["selected"], "T");
+        assert_eq!(read(&db, &chosen, START + 11_000)?["selected"], "T");
+        let loaded = event(&db, &chosen, "ready", START + 12_000)?;
+        assert_eq!(loaded["deadline"], chosen["deadline"]);
+        let answer = event(&db, &loaded, "submit", START + 13_000)?;
+        assert_eq!(answer["feedback"]["correct"], true);
+        let late = event(&db, &answer, "mediaError", START + 15_000)?;
+        assert_eq!(late["phase"], "feedback");
+        assert_eq!(
+            event(&db, &late, "submit", START + 16_000)?["feedback"],
+            answer["feedback"]
+        );
+    }
+    let attempts: i64 = db.query_row("SELECT COUNT(*) FROM study_attempt", [], |r| r.get(0))?;
+    assert_eq!(attempts, 2);
+    let exam = create(&db, json!({"mode":"exam"}))?;
+    assert_eq!(send(&db, &exam, early.clone(), START)?["phase"], "loading");
+    db.execute_batch(
+        "INSERT INTO assets VALUES ('photo.jpg','photo.jpg','ready',10,'v','{}');
+        INSERT INTO asset_versions VALUES ('photo.jpg','v','photo.jpg');
+        UPDATE questions SET media='photo.jpg' WHERE id=1;",
+    )?;
+    let image = create(&db, json!({"ids":[1]}))?;
+    assert_eq!(send(&db, &image, early, START)?["phase"], "loading");
+    Ok(())
+}
+
+#[test]
 fn mastery_repeats_uncertain_and_incorrect_answers_and_preserves_first_round() -> Result<()> {
     let db = database()?;
     let mut s = create(&db, json!({"mode":"mastery","ids":[1,2]}))?;
