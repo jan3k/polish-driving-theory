@@ -1,4 +1,4 @@
-const shell = "prawko-shell-2026-12-06.2";
+const shell = "prawko-shell-2026-12-06.3";
 const files = [
   "/",
   "/index.html",
