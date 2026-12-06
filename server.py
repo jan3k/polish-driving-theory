@@ -1,4 +1,3 @@
-"""Compatibility entry point for installations that used python3 server.py."""
 import os
 from pathlib import Path
 import shutil

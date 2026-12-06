@@ -1,8 +1,3 @@
-"""Ścieżki E2E na izolowanej kopii lokalnego katalogu; uruchom bezpośrednio.
-
-python tests/browser_e2e.py --browser webkit
-python tests/browser_e2e.py --browser chromium --executable '/ścieżka/do/chrome'
-"""
 import argparse
 import contextlib
 import json
@@ -21,7 +16,6 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def copy_data(source, target):
-    """SQLite backup obejmuje WAL. Twarde dowiązania wskazują niezmienne pliki mediów."""
     with contextlib.closing(sqlite3.connect(source / "prawko.sqlite")) as db:
         with contextlib.closing(sqlite3.connect(target / "prawko.sqlite")) as copied:
             db.backup(copied)
@@ -41,7 +35,6 @@ def copy_data(source, target):
 
 
 def wait_js(page, expression, arg=None, timeout=20):
-    # WebKit wykonuje wait_for_function przez eval blokowany przez CSP aplikacji.
     until = time.monotonic() + timeout
     while time.monotonic() < until:
         if page.evaluate(expression, arg):
@@ -120,7 +113,6 @@ def check_editor(page, url, target, token):
             assert page.request.get(endpoint, headers=headers).json()["explanation"] == old
             assert not writes
             if tag == "video":
-                # Zapis tylko na tymczasowej kopii. Serwerowy klucz i prywatny rekord nie zmieniają się.
                 page.get_by_role("button", name="Zatwierdź i zapisz opracowanie").click()
                 expect(page.locator("#toast")).to_contain_text("Zapisano opracowanie")
                 expect(summary).to_have_value(work["candidate"]["summary"])
@@ -191,7 +183,6 @@ def hold_video_requests(page):
 
 
 def check_study_video_timing(browser, url, target, case):
-    # A dedicated context also intercepts the real WebKit media loader before the first frame.
     mobile = browser.browser_type.name == "webkit"
     with browser.new_context(service_workers="block", is_mobile=mobile, has_touch=mobile,
                              viewport={"width": 390 if mobile else 1440, "height": 844 if mobile else 960}) as ctx:
@@ -317,14 +308,12 @@ def download_pack(page, url, media, subset=None):
 
 def check_offline_video_timing(page, url, target, disconnect, reconnect):
     with contextlib.closing(sqlite3.connect(target / "prawko.sqlite")) as db:
-        # Select a small real pack so transfer of unrelated videos does not dominate the test.
         subset = db.execute("""SELECT q.topic,q.kind,q.points FROM questions q
             JOIN assets a ON a.name=q.media WHERE q.active AND a.status='ready'
               AND lower(q.media) LIKE '%.wmv' AND q.topic != ''
             GROUP BY q.topic,q.kind,q.points ORDER BY COUNT(*),MIN(q.id) LIMIT 1""").fetchone()
     assert subset
     download_pack(page, url, "video", subset)
-    # Delay only the pack's real Cache Storage read, keeping its verified video bytes intact.
     page.evaluate("""() => {
         const match = Cache.prototype.match;
         const gate = new Promise(resolve => {
@@ -368,7 +357,6 @@ def check_offline_video_timing(page, url, target, disconnect, reconnect):
 
 
 def check_theme_before_app(browser, url):
-    # Hold the main application out of the first frame, as on a slow connection.
     mobile = browser.browser_type.name == "webkit"
     context = browser.new_context(color_scheme="light", service_workers="block",
                                   viewport={"width": 390 if mobile else 1440, "height": 900},
@@ -554,7 +542,6 @@ def run(browser, url, target, disconnect_server, reconnect_server, screenshot=No
     pack = next(k for k in cache_state if k.startswith("prawko-pakiet-"))
     asset_count = page.evaluate("k => caches.open(k).then(c=>c.keys()).then(v=>v.length)", pack)
     assert asset_count > 0
-    # Odłączenie samego originu działa też w WebKit i nie generuje zdarzenia online.
     disconnect_server()
     page.reload()
     expect(page.get_by_role("heading", name="Nauka offline")).to_be_visible()
@@ -617,7 +604,14 @@ def run(browser, url, target, disconnect_server, reconnect_server, screenshot=No
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=(
+            "Ścieżki E2E na izolowanej kopii lokalnego katalogu; uruchom bezpośrednio.\n"
+            "\n"
+            "python tests/browser_e2e.py --browser webkit\n"
+            "python tests/browser_e2e.py --browser chromium --executable '/ścieżka/do/chrome'\n"
+        )
+    )
     parser.add_argument("--browser", choices=("chromium", "webkit"), default="webkit")
     parser.add_argument("--executable")
     parser.add_argument("--data", type=Path, default=ROOT / "data")

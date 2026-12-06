@@ -8,9 +8,7 @@ export function bindVideoAnswerMode(onChange) {
   if (!field) return;
   try {
     mode = localStorage.getItem(key) === "immediate" ? "immediate" : "ready";
-  } catch {
-    // The preference still works in this tab when storage is unavailable.
-  }
+  } catch {}
   field.value = mode;
   field.addEventListener("change", () => {
     mode = field.value;

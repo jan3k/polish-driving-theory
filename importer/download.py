@@ -1,5 +1,3 @@
-"""Resumable download with independently verified HTTP byte ranges."""
-
 import concurrent.futures
 import fcntl
 import json

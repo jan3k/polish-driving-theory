@@ -157,8 +157,6 @@ function videoExpansion(box) {
   button.onclick = () => {
     if (active()) return close();
     display(true);
-    // Safari na iPhonie może ograniczać Fullscreen API do natywnego odtwarzacza.
-    // Pełny widok CSS zachowuje ten sam film i egzaminacyjne blokady przewijania.
     if (document.fullscreenEnabled && box.requestFullscreen)
       box.requestFullscreen().catch(() => {});
   };

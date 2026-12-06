@@ -1,5 +1,3 @@
-"""Transactional import of the MI catalogue, using only the Python standard library."""
-
 import collections
 import fcntl
 import hashlib
@@ -262,7 +260,6 @@ def import_catalog(
                 tuple(record),
             )
         if not zips:
-            # Local XLSX-only operation preserves already established media identities.
             existing = {
                 r["name"]: {"fingerprint": r["fingerprint"]}
                 for r in db.execute("SELECT name,fingerprint FROM assets")
@@ -443,7 +440,6 @@ def import_catalog(
 
 
 def write_report(folder, db):
-    # Readers always see a complete document, generated from one SQLite snapshot.
     with (Path(folder) / "import-report.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         db.execute("BEGIN")
