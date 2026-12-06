@@ -109,7 +109,7 @@ export async function checkOffline(page, { url, db, web, stop, start }) {
 
   const subset = db.prepare(`SELECT q.topic,q.kind,q.points FROM questions q JOIN assets a ON a.name=q.media
     WHERE q.active AND a.status='ready' AND lower(q.media) LIKE '%.wmv' AND q.topic != ''
-    GROUP BY q.topic,q.kind,q.points ORDER BY COUNT(*),MIN(q.id) LIMIT 1`).get();
+    GROUP BY q.topic,q.kind,q.points HAVING COUNT(DISTINCT a.path)>=2 ORDER BY COUNT(*),MIN(q.id) LIMIT 1`).get();
   assert.ok(subset);
   await downloadPack(page, url, "video", subset);
   await page.evaluate(() => {
@@ -142,6 +142,20 @@ export async function checkOffline(page, { url, db, web, stop, start }) {
     await page.evaluate(() => window.releaseCachedVideo());
     await until(page, () => document.querySelector("#offline-media video")?.readyState >= 2);
     await expect(feedback).toBeVisible();
+    const speed = page.locator("#offline-media .speed select");
+    const video = page.locator("#offline-media video");
+    await expect(speed).toHaveValue("1");
+    await speed.selectOption("1.5");
+    await expect(video).toHaveJSProperty("playbackRate", 1.5);
+    await page.reload();
+    await expect(speed).toHaveValue("1.5");
+    await expect(video).toHaveJSProperty("playbackRate", 1.5);
+    await video.evaluate(m => { m.playbackRate = 2; });
+    await expect(speed).toHaveValue("2");
+    await page.locator("#local-next").click();
+    await expect(page.locator("main")).toContainText("Pytanie 2 z");
+    await expect(speed).toHaveValue("2");
+    await expect(video).toHaveJSProperty("playbackRate", 2);
     await page.goto(url + "/#/offline");
     await expect(pending).toContainText("1");
   } finally {
@@ -149,6 +163,12 @@ export async function checkOffline(page, { url, db, web, stop, start }) {
   }
   await page.locator("#sync").click();
   await expect(pending).toContainText("0");
+  await clearPack(page);
+  await downloadPack(page, url, "video", subset);
+  await study.click();
+  await expect(page.locator("#offline-media .speed select")).toHaveValue("1");
+  await expect(page.locator("#offline-media video")).toHaveJSProperty("playbackRate", 1);
+  await page.goto(url + "/#/offline");
   await clearPack(page);
   await page.goto(url + "/#/ustawienia");
   await page.locator("#video-answer-mode").selectOption("ready");
