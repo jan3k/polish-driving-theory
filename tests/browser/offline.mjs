@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { expect } from "@playwright/test";
+import { until } from "./media.mjs";
+
+async function downloadPack(page, url, media, subset) {
+  await page.goto(url + "/#/kreator");
+  await page.locator("select[name=media]").selectOption(media);
+  await page.locator("select[name=order]").selectOption("ordered");
+  await page.locator("select[name=count]").selectOption("10");
+  if (subset) {
+    await page.locator("select[name=kind]").selectOption(subset.kind);
+    await page.locator("select[name=points]").selectOption(String(subset.points));
+    await page.locator(".topic-select summary").click();
+    const topics = page.locator("input[name=topics]");
+    const values = await topics.evaluateAll(items => items.map(item => item.value));
+    await topics.nth(values.indexOf(subset.topic)).check();
+  }
+  await expect(page.locator("#launch")).toBeEnabled();
+  await page.locator("#prepare").click();
+  await page.locator("#download-pack").click();
+  await page.getByRole("link", { name: "Otwórz pakiety offline" }).click({ timeout: 90000 });
+}
+
+async function clearPack(page) {
+  await page.getByRole("button", { name: "Usuń", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Nie masz jeszcze pakietów" })).toBeVisible();
+}
+
+export async function checkOffline(page, { url, db, web, stop, start }) {
+  const started = Date.now();
+  await downloadPack(page, url, "image");
+  const study = page.getByRole("link", { name: "Ucz się", exact: true });
+  await study.click();
+  assert.ok(await page.evaluate(async () => { await navigator.serviceWorker.ready; return !!navigator.serviceWorker.controller; }));
+  const packUrl = page.url();
+  const names = await page.evaluate(() => caches.keys());
+  const shell = names.find(k => k.startsWith("prawko-shell-"));
+  const pack = names.find(k => k.startsWith("prawko-pakiet-"));
+  assert.ok(shell && pack);
+  const count = () => page.evaluate(async k => (await (await caches.open(k)).keys()).length, pack);
+  const assets = await count();
+  assert.ok(assets > 0);
+  await stop();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Nauka offline" })).toBeVisible();
+  const loaded = () => document.querySelector("#offline-media img")?.naturalWidth > 0;
+  await until(page, loaded);
+  await page.locator("[data-k]").first().click();
+  await page.locator("#local-submit").click();
+  await expect(page.locator(".feedback")).toBeVisible();
+  await page.goto(url + "/#/offline");
+  const pending = page.locator(".offline-status p");
+  await expect(pending).toContainText("1");
+  const sw = path.join(web, "sw.js");
+  const next = shell + "-update-test";
+  await fs.writeFile(sw, (await fs.readFile(sw, "utf8")).replace(shell, next));
+  await start();
+  await page.evaluate(async () => { const r = await navigator.serviceWorker.ready; await r.update(); });
+  await until(page, async ([a, b, p]) => { const keys = await caches.keys(); return !keys.includes(a) && keys.includes(b) && keys.includes(p); }, [shell, next, pack]);
+  assert.equal(await count(), assets);
+  await stop();
+  await page.goto(packUrl);
+  await page.reload();
+  await expect(page.locator(".feedback")).toBeVisible();
+  await until(page, loaded);
+  await page.locator("#local-next").click();
+  await expect(page.locator("main")).toContainText("Pytanie 2 z");
+  await page.goto(url + "/#/offline");
+  await expect(pending).toContainText("1");
+  await start();
+  await expect(page.locator("#sync")).toBeEnabled();
+  await page.locator("#sync").click();
+  await expect(pending).toContainText("0");
+  await page.locator("#sync").click();
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM study_attempt WHERE mode='offline' AND at>=?").get(started).n, 1);
+  await clearPack(page);
+  assert.ok(!(await page.evaluate(() => caches.keys())).includes(pack));
+
+  const subset = db.prepare(`SELECT q.topic,q.kind,q.points FROM questions q JOIN assets a ON a.name=q.media
+    WHERE q.active AND a.status='ready' AND lower(q.media) LIKE '%.wmv' AND q.topic != ''
+    GROUP BY q.topic,q.kind,q.points ORDER BY COUNT(*),MIN(q.id) LIMIT 1`).get();
+  assert.ok(subset);
+  await downloadPack(page, url, "video", subset);
+  await page.evaluate(() => {
+    const match = Cache.prototype.match;
+    const gate = new Promise(resolve => {
+      window.releaseCachedVideo = () => { Cache.prototype.match = match; resolve(); };
+    });
+    Cache.prototype.match = async function (...args) {
+      if (String(args[0]).includes("/media/")) {
+        window.awaitingCachedVideo = true;
+        await gate;
+      }
+      return match.apply(this, args);
+    };
+  });
+  await stop();
+  try {
+    await study.click();
+    await until(page, () => window.awaitingCachedVideo === true);
+    const mode = page.locator("#video-answer-mode");
+    const first = page.locator("[data-k]").first();
+    await mode.selectOption("ready");
+    await expect(first).toBeDisabled();
+    await mode.selectOption("immediate");
+    await first.click();
+    await page.locator("#local-submit").click();
+    const feedback = page.locator("#local-feedback .feedback");
+    await expect(feedback).toBeVisible();
+    await expect(page.locator("#offline-media video")).toHaveCount(0);
+    await page.evaluate(() => window.releaseCachedVideo());
+    await until(page, () => document.querySelector("#offline-media video")?.readyState >= 2);
+    await expect(feedback).toBeVisible();
+    await page.goto(url + "/#/offline");
+    await expect(pending).toContainText("1");
+  } finally {
+    await start();
+  }
+  await page.locator("#sync").click();
+  await expect(pending).toContainText("0");
+  await clearPack(page);
+  await page.goto(url + "/#/ustawienia");
+  await page.locator("#video-answer-mode").selectOption("ready");
+}
