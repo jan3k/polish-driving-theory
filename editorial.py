@@ -48,6 +48,8 @@ TOPICS = {
 
 
 def init(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS editorial_seed_state(
+                  id INTEGER,rev TEXT,digest TEXT NOT NULL, PRIMARY KEY(id,rev))""")
     db.execute("""CREATE TABLE IF NOT EXISTS editorial_history(
         seq INTEGER PRIMARY KEY, id INTEGER NOT NULL, rev TEXT NOT NULL,
         payload TEXT NOT NULL, digest TEXT NOT NULL, saved_at TEXT NOT NULL,
@@ -374,12 +376,30 @@ def resume_record(db, record):
     if not row:
         return
     latest = db.execute(
-        "SELECT payload FROM editorial_history WHERE id=? AND rev=? ORDER BY seq DESC LIMIT 1",
+        "SELECT digest,payload FROM editorial_history WHERE id=? AND rev=? ORDER BY seq DESC LIMIT 1",
         (qid, rev),
     ).fetchone()
-    if not latest or json.loads(latest[0]).get("awaiting_seed_validation"):
+    bundled = db.execute(
+        "SELECT digest FROM editorial_seed_state WHERE id=? AND rev=?", (qid, rev)
+    ).fetchone()
+    incoming = hashlib.sha256(encode(record).encode()).hexdigest()
+    is_bundled = latest and bundled and latest[0] == bundled[0]
+    if latest and latest[0] == incoming:
+        db.execute(
+            "INSERT OR REPLACE INTO editorial_seed_state VALUES(?,?,?)",
+            (qid, rev, incoming),
+        )
+    elif (
+        not latest
+        or is_bundled
+        or json.loads(latest[1]).get("awaiting_seed_validation")
+    ):
         try:
             import_records(db, [record])
+            db.execute(
+                "INSERT OR REPLACE INTO editorial_seed_state VALUES(?,?,?)",
+                (qid, rev, incoming),
+            )
         except ValueError as err:
             print(f"Pytanie {qid} czeka na weryfikację: {err}", file=sys.stderr)
             if row[0] == record.get("answer"):
