@@ -55,24 +55,40 @@ pub fn init(db: &Connection) -> Result<()> {
 }
 
 pub fn explanation(db: &Connection, qid: i64, rev: &str) -> Result<Value> {
-    let payload: Option<String> = db
+    let payload = db
         .query_row(
             "SELECT payload FROM editorial_history WHERE id=? AND rev=? ORDER BY seq DESC LIMIT 1",
             params![qid, rev],
-            |r| r.get(0),
+            |r| r.get::<_, String>(0),
         )
-        .optional()?;
-    if let Some(payload) = payload {
-        return Ok(serde_json::from_str(&payload)?);
-    }
-    let previous: bool = db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM editorial_history WHERE id=?)",
-        [qid],
-        |r| r.get(0),
-    )?;
+        .optional();
+    let previous: bool = match payload {
+        Ok(Some(payload)) => return Ok(serde_json::from_str(&payload)?),
+        Ok(None) => db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM editorial_history WHERE id=?)",
+            [qid],
+            |r| r.get(0),
+        )?,
+        Err(_) if !table_exists(db, "editorial_history")? => false,
+        Err(error) => return Err(error.into()),
+    };
     Ok(
         json!({"status":if previous {"stale"} else {"missing"}, "summary":"","options":{},"source":"","url":""}),
     )
+}
+
+pub fn hint_reference(record: &Value) -> Option<String> {
+    static SHORT_UNIT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"^(?:art\. |§ )[0-9]{1,3}[a-z]?(?: ust\. [0-9]{1,3}[a-z]?)?(?: pkt [0-9]{1,3}[a-z]?)?(?: lit\. [a-z])?$").unwrap()
+    });
+    let unit = record["unit"].as_str()?;
+    let url = record["url"].as_str()?;
+    if !url.contains("/eli/acts/") || !SHORT_UNIT.is_match(unit) {
+        return None;
+    }
+    let [title, _] = validation::DOCUMENTS.values().find(|doc| doc[1] == url)?;
+    let title = title.split(',').next()?;
+    (title.chars().count() <= 45).then(|| format!("Sprawdź {unit} ({title})."))
 }
 
 fn table_exists(db: &Connection, name: &str) -> Result<bool> {

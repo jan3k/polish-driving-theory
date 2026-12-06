@@ -309,6 +309,112 @@ fn dashboard(db: &Connection) -> Result<Value> {
 }
 
 #[test]
+fn hints_share_vetted_cues_online_and_offline_without_disclosing_the_solution() -> Result<()> {
+    let db = database()?;
+    db.execute_batch(
+        r#"INSERT INTO assets VALUES ('a.wmv','a.mp4','ready',10,'v','{"web":{"duration":12}}');
+          INSERT INTO asset_versions VALUES ('a.wmv','v','a.mp4');
+          UPDATE questions SET media='a.wmv',topic='Tramwaje' WHERE id=1;"#,
+    )?;
+    let mut record = json!({"status":"source_checked","rev":"v1","timestamp_seconds":8.9,
+        "unit":"art. 26 ust. 6","url":"https://api.sejm.gov.pl/eli/acts/DU/1997/602/text/U/D19970602Lj.pdf",
+        "summary":"Rozwiązanie z klucza.","options":{"T":"Uzasadnienie wyboru."}});
+    db.execute(
+        "INSERT INTO editorial_history(id,rev,payload,digest,saved_at) VALUES(1,'v1',?,?,'now')",
+        params![record.to_string(), "0".repeat(64)],
+    )?;
+    let config = json!({"ids":[1],"autoHints":true});
+    let state = create(&db, config.clone())?;
+    let pack = request(&db, "POST", "/api/offline/pack", config)?;
+    let hint = state["question"]["hint"].as_str().unwrap();
+    assert_eq!(hint, pack["items"][0]["question"]["hint"]);
+    assert!(hint.starts_with("Przyjrzyj się sytuacji w chwili 0:08,9"));
+    assert!(hint.contains("art. 26 ust. 6 (Prawo o ruchu drogowym)"));
+    assert!(!hint.contains("Rozwiązanie") && !hint.contains("Uzasadnienie"));
+    let q = json!({"rev":"v1","topic":"Tramwaje","media":"a.wmv","durationMs":12000});
+    for (field, value) in [("status", "disputed"), ("status", "draft"), ("rev", "old")] {
+        let mut unverified = record.clone();
+        unverified[field] = json!(value);
+        assert_eq!(study_hint(&q, &unverified), topic_hint(&q));
+    }
+    record["status"] = json!("human_reviewed");
+    record["timestamp_seconds"] = json!(15);
+    record["unit"] = json!("art. 26 ust. 6 — wskazanie odpowiedzi");
+    assert_eq!(study_hint(&q, &record), topic_hint(&q));
+    db.execute("DROP TABLE editorial_history", [])?;
+    assert_eq!(
+        read(&db, &state, START)?["question"]["hint"],
+        topic_hint(&q)
+    );
+    Ok(())
+}
+
+#[test]
+fn hints_are_scoped_to_the_current_practice_item_and_survive_resume() -> Result<()> {
+    let db = database()?;
+    let session = create(&db, json!({"ids":[1,2],"autoHints":true,"timed":true}))?;
+    assert!(session["question"]["hint"].is_string());
+    assert_eq!(session["hinted"], false);
+    let ready = event(&db, &session, "ready", START)?;
+    let shown = event(&db, &ready, "hintShown", START + 15_000)?;
+    assert_eq!(shown["phase"], "answer");
+    assert!(shown["selected"].is_null());
+    assert_eq!(read(&db, &shown, START + 16_000)?["hinted"], true);
+    assert_eq!(
+        event(&db, &shown, "hintShown", START + 16_000)?["deadline"],
+        ready["deadline"]
+    );
+    let graded = send(
+        &db,
+        &shown,
+        json!({"action":"submit","choice":"T"}),
+        START + 17_000,
+    )?;
+    assert_eq!(graded["feedback"]["correct"], true);
+    let next = event(&db, &graded, "next", START + 18_000)?;
+    assert_eq!(next["hinted"], false);
+    assert_eq!(
+        event(&db, &shown, "hintShown", START + 18_000)?["hinted"],
+        false
+    );
+    let next = event(&db, &next, "ready", START + 18_000)?;
+    send(
+        &db,
+        &next,
+        json!({"action":"submit","choice":"T","hinted":true}),
+        START + 34_000,
+    )?;
+    let aided: i64 = db.query_row(
+        "SELECT COUNT(*) FROM study_attempt WHERE hinted=1 AND correct=1",
+        [],
+        |r| r.get(0),
+    )?;
+    assert_eq!(aided, 2);
+    let disabled = create(&db, json!({"ids":[1]}))?;
+    assert!(disabled["question"].get("hint").is_none());
+    let disabled = event(&db, &disabled, "ready", START)?;
+    event(&db, &disabled, "hintShown", START + 16_000)?;
+    send(
+        &db,
+        &disabled,
+        json!({"action":"submit","choice":"T","hinted":true}),
+        START + 16_001,
+    )?;
+    let hinted: bool = db.query_row(
+        "SELECT hinted FROM study_attempt WHERE sid=?",
+        [disabled["id"].as_str().unwrap()],
+        |r| r.get(0),
+    )?;
+    assert!(!hinted);
+    let exam = create(&db, json!({"mode":"exam","autoHints":true}))?;
+    let exam = event(&db, &exam, "ready", START)?;
+    let exam = event(&db, &exam, "start", START)?;
+    let exam = event(&db, &exam, "hintShown", START + 1000)?;
+    assert!(exam["question"].get("hint").is_none() && exam.get("hinted").is_none());
+    Ok(())
+}
+
+#[test]
 fn clearing_confirmed_sessions_preserves_attempts_results_and_new_sessions() -> Result<()> {
     let db = database()?;
     let completed = create(&db, json!({"mode":"exam"}))?;
