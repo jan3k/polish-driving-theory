@@ -74,7 +74,6 @@ impl Record<'_> {
             "id":id,"text":self.get("Pytanie"),"options":options,"answer":answer,"scope":scope,
             "points":points,"kind":kind,"media":media,"mediaFingerprint":assets.get(&media).map(String::as_str).unwrap_or("")
         });
-        // Published revision identifiers use compact JSON with recursively sorted keys.
         q.sort_all_objects();
         Ok(format!("{:x}", Sha256::digest(serde_json::to_vec(&q)?)))
     }

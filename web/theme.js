@@ -1,4 +1,3 @@
-// Runs in the document head, before the first styled frame.
 window.prawkoTheme = (() => {
   const key = "prawko-theme";
   const system = matchMedia("(prefers-color-scheme: dark)");
@@ -8,9 +7,7 @@ window.prawkoTheme = (() => {
     try {
       const value = localStorage.getItem(key);
       preference = value === "dark" || value === "light" ? value : "system";
-    } catch {
-      // Keep the in-memory choice when storage is unavailable.
-    }
+    } catch {}
   }
 
   function apply() {
@@ -40,9 +37,7 @@ window.prawkoTheme = (() => {
       preference = value;
       try {
         localStorage.setItem(key, value);
-      } catch {
-        // This tab can still use the chosen theme.
-      }
+      } catch {}
       apply();
     },
   };

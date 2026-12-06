@@ -1,5 +1,3 @@
-//! Question snapshots, exam selection and the persisted study-session state machine.
-//! The caller owns a single transaction for each request, including timed reads.
 use std::collections::{HashMap, VecDeque};
 
 use anyhow::{Context, Result, bail, ensure};
@@ -692,7 +690,6 @@ impl Session {
     }
 }
 
-/// Keep time advancement, idempotent answer recording and rendering in the caller's transaction.
 pub fn handle(db: &Connection, method: &str, path: &str, body: &Value) -> Result<Value> {
     handle_at(db, method, path, body, now_ms())
 }
@@ -717,7 +714,6 @@ fn handle_at(db: &Connection, method: &str, path: &str, body: &Value, now: i64) 
         return Err(crate::not_found("Nieznany adres sesji."));
     }
     let mut session = Session::load(db, id)?;
-    // A genuine delivery error can reach the server after the question's timer expires.
     let tick_changed = if post_event && body["action"] == "mediaError" {
         false
     } else {

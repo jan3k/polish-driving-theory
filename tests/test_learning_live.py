@@ -1,4 +1,3 @@
-"""Przepływy HTTP na kopii lokalnego wydania MI. Brak zapisu do postępu właściciela."""
 import contextlib
 from http.client import HTTPConnection
 import json
@@ -62,7 +61,6 @@ class RealCatalogHttp(unittest.TestCase):
             ]
             for client in clients:
                 client.connect()
-            # Keep all six sockets open while a browser loads and reuses them for modules.
             for script in ("app.js", "session.js"):
                 expected = (rust_server.ROOT / "web" / script).read_bytes()
                 for client in clients:

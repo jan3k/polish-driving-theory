@@ -19,7 +19,6 @@ static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
 static IMPLICIT_ARTICLE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\b(i|oraz)\s+(\d+[a-z]*)\s+ust\.").unwrap());
 
-// Multiple sections may share a number, for example in separate schedules.
 fn sections(text: &str) -> HashMap<(String, String), Vec<&str>> {
     let mut starts = Vec::new();
     let mut offset = 0;

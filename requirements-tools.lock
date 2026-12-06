@@ -1,4 +1,3 @@
-# Opcjonalny warsztat i testy. Do samego serwera wystarcza standardowy Python.
 av==19.0.2
 pillow==13.0.0
 pypdf==6.21.4

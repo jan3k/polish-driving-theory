@@ -1,5 +1,3 @@
-"""Kopia spójnego stanu SQLite i wszystkich wersji materiałów do nowego katalogu."""
-
 import argparse
 from contextlib import closing
 from pathlib import Path
@@ -52,6 +50,8 @@ def backup(target):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description="Kopia spójnego stanu SQLite i wszystkich wersji materiałów do nowego katalogu."
+    )
     parser.add_argument("nowy_katalog", type=Path)
     backup(parser.parse_args().nowy_katalog)

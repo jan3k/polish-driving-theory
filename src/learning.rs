@@ -536,7 +536,6 @@ fn mark(db: &Connection, qid: i64, body: &Value) -> Result<Value> {
 }
 
 fn explanation_version(expl: &Value) -> Result<String> {
-    // Existing offline clients hash canonical UTF-8 JSON with sorted object keys.
     let mut sorted = expl.clone();
     sorted.sort_all_objects();
     Ok(format!(
@@ -697,8 +696,6 @@ fn backup(db: &Connection) -> Result<Value> {
     Ok(json!({"format":"prawko-progress-v1","createdAt":now_ms(),"tables":tables}))
 }
 
-// Progress files contain SQLite scalar values, including literal text with quotes.
-// Binding serde_json::Value directly would JSON-encode strings a second time.
 fn backup_scalar(v: &Value) -> Result<rusqlite::types::Value> {
     use rusqlite::types::Value as Sql;
     Ok(match v {

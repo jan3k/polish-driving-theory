@@ -1,4 +1,3 @@
-"""Start the compiled backend against a test directory and wait for its health check."""
 import json
 import os
 from pathlib import Path

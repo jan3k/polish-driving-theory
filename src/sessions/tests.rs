@@ -393,7 +393,6 @@ fn backups_from_same_millisecond_merge_later_selection() -> Result<()> {
 fn mastery_counts_distinct_days_and_retains_historical_question_after_revision() -> Result<()> {
     let db = database()?;
     const DAY: i64 = 86_400_000;
-    // Keep the last answer at least seven days before the dashboard's real clock.
     let first = now_ms() - 12 * DAY;
     let mut old = Value::Null;
     for (offset, mastered) in [(0, 0), (0, 0), (1, 0), (2, 1)] {

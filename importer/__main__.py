@@ -86,7 +86,6 @@ def stage_release(folder, xlsx, zips, meta, workers):
             link.symlink_to(relative, target_is_directory=True)
     live = database(folder)
     try:
-        # Keep validated assets from any previous release accessible to the candidate.
         versions = [tuple(row) for row in live.execute("SELECT * FROM asset_versions")]
     finally:
         live.close()
@@ -117,7 +116,6 @@ def sync(folder, workers):
     xlsx = catalog_path(folder, state["catalog"]["sha256"])
     archives = []
     for i, remote in enumerate(state["archives"], 1):
-        # A manifest ties the cache to the source response, not merely to a basename.
         target = folder / "cache" / f"mi{i}.zip"
         keys = ("url", "etag", "modified", "bytes", "filename")
         meta = {k: remote.get(k) for k in keys}
