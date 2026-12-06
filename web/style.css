@@ -570,7 +570,9 @@ h3 {
   word-spacing: .025em;
 }
 .hero-detail { color: #d1dce4; font-size: 15px; }
-.hero .button { margin-top: 22px; }
+.hero .actions { margin-top: 22px; }
+.hero .link-button { color: #e7e2d7; min-height: 44px; }
+.hero .link-button:hover { color: #fff; text-decoration: underline; }
 .hero-art {
   position: relative;
   min-width: 0;
@@ -1614,7 +1616,7 @@ pre {
   .hero h2 { margin: 8px 0 5px; font-size: clamp(40px, 9.3vw, 54px); }
   .hero-caption { font-size: 10px; }
   .hero-detail { font-size: 14px; }
-  .hero .button { margin-top: 15px; }
+  .hero .actions { margin-top: 15px; }
   .dashboard-progress { grid-template-columns: 1.22fr .9fr 1fr; padding: 13px 0 14px; row-gap: 13px; }
   .dashboard-progress > div { padding: 0 12px; }
   .progress-label { grid-column: 1/-1; flex-direction: row; justify-content: space-between; align-items: center; }
