@@ -149,7 +149,7 @@ export async function checkOffline(page, { url, db, web, stop, start }) {
     await expect(mode).toHaveCount(0);
     await expect(first).toBeDisabled();
     await page.locator("#main").focus();
-    await page.keyboard.press("y");
+    await page.keyboard.press("p");
     await expect(page.locator('[data-k="T"]')).toHaveAttribute("aria-pressed", "false");
     await page.goto(url + "/#/ustawienia");
     await expect(mode).toHaveValue("ready");
@@ -158,13 +158,18 @@ export async function checkOffline(page, { url, db, web, stop, start }) {
     await expect(first).toBeEnabled();
     await expect(mode).toHaveCount(0);
     await page.locator("#local-confidence").focus();
-    await page.keyboard.press("n");
+    await page.keyboard.press("l");
     await expect(page.locator("#local-submit")).toBeDisabled();
     await page.locator("#main").focus();
+    await page.keyboard.press("y");
+    await page.keyboard.press("n");
+    await expect(page.locator("#local-submit")).toBeDisabled();
+    await expect(page.locator('[data-k="T"] .answer-code')).toHaveText("P");
+    await expect(page.locator('[data-k="N"] .answer-code')).toHaveText("L");
     await page.locator('[data-k="N"]').click();
     await expect(page.locator("#local-submit")).toBeEnabled();
     await expect(page.locator(".feedback")).toHaveCount(0);
-    await page.keyboard.press("y");
+    await page.keyboard.press("p");
     const feedback = page.locator("#local-feedback .feedback");
     await expect(feedback).toBeVisible();
     await expect(page.locator('[data-k="T"]')).toHaveAttribute("aria-pressed", "true");
@@ -187,8 +192,12 @@ export async function checkOffline(page, { url, db, web, stop, start }) {
     await expect(page.locator("main")).toContainText("Pytanie 2 z");
     await expect(speed).toHaveValue("2");
     await expect(video).toHaveJSProperty("playbackRate", 2);
+    await page.locator("#main").focus();
+    await page.keyboard.press("l");
+    await expect(feedback).toBeVisible();
+    await expect(page.locator('[data-k="N"]')).toHaveAttribute("aria-pressed", "true");
     await page.goto(url + "/#/offline");
-    await expect(pending).toContainText("1");
+    await expect(pending).toContainText("2");
   } finally {
     await start();
   }

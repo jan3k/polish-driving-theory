@@ -69,12 +69,12 @@ export const main = document.querySelector("main");
 export function answerShortcut(kind, choice) {
   if (kind === "ABC" && ["A", "B", "C"].includes(choice)) return choice;
   if (kind !== "TN") return "";
-  return choice === "T" ? "Y" : choice === "N" ? "N" : "";
+  return choice === "T" ? "P" : choice === "N" ? "L" : "";
 }
 
 export function answerLegend(kind, feedback) {
   if (feedback) return "Odpowiedzi";
-  const keys = kind === "TN" ? "Y lub N" : kind === "ABC" ? "A, B lub C" : "";
+  const keys = kind === "TN" ? "P lub L" : kind === "ABC" ? "A, B lub C" : "";
   return "Wybierz odpowiedź" + (keys ? ` <small class="shortcut-hint">${keys} zatwierdza od razu</small>` : "");
 }
 

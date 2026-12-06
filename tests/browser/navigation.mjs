@@ -151,28 +151,30 @@ export async function checkAnswerKeys(page, { url, db }) {
   const question = db.prepare("SELECT id FROM questions WHERE active AND media='' AND kind=? ORDER BY id LIMIT 1");
   const submit = page.locator("#submit-choice");
   const attempts = db.prepare("SELECT choice FROM study_attempt WHERE sid=?");
-  for (const [kind, choice] of [["TN", "N"], ["ABC", "A"], ["ABC", "B"], ["ABC", "C"]]) {
+  for (const [kind, choice, key] of [["TN", "T", "P"], ["TN", "N", "l"], ["ABC", "A", "a"], ["ABC", "B", "b"], ["ABC", "C", "c"]]) {
     const response = await page.request.post(url + "/api/sessions", { data: { ids: [question.get(kind).id] } });
     const session = await response.json();
     await page.goto(url + "/#/sesja/" + session.id);
     await expect(submit).toBeDisabled();
     await page.locator("#main").focus();
-    const key = choice.toLowerCase();
-    for (const ignored of kind === "TN" ? ["a", "b", "c"] : ["y", "n"]) await page.keyboard.press(ignored);
+    const selected = page.locator(`[data-choice="${choice}"]`);
+    await expect(selected).toHaveAttribute("aria-keyshortcuts", key.toUpperCase());
+    await expect(selected.locator(".answer-code")).toHaveText(key.toUpperCase());
+    if (kind === "TN") await expect(page.locator(".shortcut-hint")).toContainText("P lub L");
+    for (const ignored of kind === "TN" ? ["a", "b", "c", "y", "n"] : ["p", "l", "y", "n"]) await page.keyboard.press(ignored);
     await page.keyboard.press("Alt+" + key);
     await page.locator("#main").dispatchEvent("keydown", { key, repeat: true });
     await expect(submit).toBeDisabled();
-    const alternative = kind === "TN" ? "T" : choice === "A" ? "B" : "A";
-    const pointerChoice = page.locator(`[data-choice="${alternative}"]`);
+    const pointerChoice = page.locator(`[data-choice]:not([data-choice="${choice}"])`).first();
+    const alternativeKey = await pointerChoice.getAttribute("aria-keyshortcuts");
     await pointerChoice.click();
     await expect(pointerChoice).toHaveAttribute("aria-pressed", "true");
     await expect(submit).toBeEnabled();
     assert.equal(attempts.all(session.id).length, 0);
     await page.keyboard.press(key);
-    const selected = page.locator(`[data-choice="${choice}"]`);
     await expect(page.locator(".feedback")).toBeVisible();
     await expect(selected).toHaveAttribute("aria-pressed", "true");
-    await page.keyboard.press(alternative === "T" ? "y" : alternative.toLowerCase());
+    await page.keyboard.press(alternativeKey);
     await expect(selected).toHaveAttribute("aria-pressed", "true");
     assert.deepEqual(attempts.all(session.id).map(attempt => attempt.choice), [choice]);
   }
