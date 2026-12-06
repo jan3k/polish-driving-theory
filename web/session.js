@@ -16,7 +16,7 @@ import {
   linkSource,
   topicLabel,
 } from "./common.js";
-import { videoAnswerControl, bindVideoAnswerMode } from "./media-preference.js";
+import { videoAnswerControl, bindVideoAnswerMode, videoSpeedControl, bindVideoSpeed } from "./media-preference.js";
 import {
   bindFeedbackMode,
   feedbackModeControl,
@@ -130,7 +130,7 @@ function mediaMarkup(q, exam) {
   if (q.mediaType === "none") return "";
   if (q.mediaType === "image")
     return `<img id="question-media" alt="Materiał do bieżącego pytania"><button type="button" class="media-expand" aria-label="Powiększ zdjęcie">${icon("expand", 18)}</button>`;
-  return `<video id="question-media" playsinline preload="auto" ${exam ? "disablepictureinpicture disableremoteplayback" : "controls"}></video><button class="video-expand" type="button" aria-label="Powiększ film" aria-pressed="false">${icon("expand", 18)}</button>${exam ? "" : '<label class="speed">Prędkość <select aria-label="Prędkość filmu"><option>0.5</option><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select>×</label>'}`;
+  return `<video id="question-media" playsinline preload="auto" ${exam ? "disablepictureinpicture disableremoteplayback" : "controls"}></video><button class="video-expand" type="button" aria-label="Powiększ film" aria-pressed="false">${icon("expand", 18)}</button>${videoSpeedControl}`;
 }
 function videoExpansion(box) {
   const button = box.querySelector(".video-expand");
@@ -253,6 +253,7 @@ export async function session(ctx) {
     expired = false,
     mediaFailed = false;
   let stalled, expansion, browserReady;
+  let applyVideoSpeed, pendingSpeed;
   let cancelQuickAdvance, advancingKey, retryQuickAdvance = false;
   function clearQuickAdvance() {
     cancelQuickAdvance?.();
@@ -350,8 +351,10 @@ export async function session(ctx) {
       m.addEventListener("loadeddata", ready, { once: true });
       m.addEventListener("playing", () => {
         clearTimeout(stalled);
+        if (stillHere() && exam) $("#play-video").hidden = true;
         if (stillHere() && s.phase === "media") emit("videoPlaying");
       });
+      if (exam) action($("#play-video"), "click", () => m.play().catch(reportError));
       m.addEventListener("waiting", () => {
         clearTimeout(stalled);
         if (stillHere() && exam && s.phase === "media")
@@ -364,11 +367,15 @@ export async function session(ctx) {
         clearTimeout(stalled);
         if (stillHere() && s.phase === "media") emit("videoEnded");
       });
-      action(
-        $(".speed select"),
-        "change",
-        (e) => (m.playbackRate = Number(e.target.value)),
-      );
+      applyVideoSpeed = bindVideoSpeed(m, $(".speed select"), s.playbackRate, async (rate) => {
+        if (!stillHere()) return;
+        const change = { rate };
+        pendingSpeed = change;
+        await emit("playbackRate", { playbackRate: rate });
+        if (pendingSpeed !== change) return;
+        pendingSpeed = undefined;
+        if (stillHere()) applyVideoSpeed(s.playbackRate);
+      });
     }
     m.src = q.mediaUrl;
     action($(".media-expand"), "click", () => {
@@ -412,6 +419,8 @@ export async function session(ctx) {
     if (fresh) {
       expansion?.dispose();
       expansion = undefined;
+      applyVideoSpeed = undefined;
+      pendingSpeed = undefined;
       browserReady = !q.media;
       key = newKey;
       confidence = "";
@@ -421,7 +430,7 @@ export async function session(ctx) {
    <div class="session-progress"><span>Pytanie ${fmt(s.position)} z ${fmt(s.total)}${s.mode === "mastery" ? ` · Runda ${fmt(s.round)}` : ""}</span><progress value="${Number(s.position - 1)}" max="${Number(s.total)}" aria-label="Postęp sesji"></progress></div>
    <section class="panel session-card"><div class="question-meta"><span>#${Number(q.id)}</span><span>${Number(q.points)} pkt</span><span>${esc(topicLabel(q.topic))}</span></div><h1 tabindex="-1">${esc(q.text)}</h1>
    ${q.issue && !exam ? notice("Zakres urzędowy jest niespójny z formatem odpowiedzi. Pytanie dostępne w nauce.") : ""}
-   <div class="session-content">${q.media ? `<div class="media-box" id="media-box">${mediaMarkup(q, exam)}</div>` : ""}<div class="answer-panel">${studyVideo ? videoAnswerControl : ""}<div id="phase" role="status"></div><div id="answer-area"></div></div></div></section><div id="feedback-area"></div>
+   <div class="session-content">${q.media ? `<div class="media-box" id="media-box">${mediaMarkup(q, exam)}</div>` : ""}<div class="answer-panel">${studyVideo ? videoAnswerControl : ""}<div id="phase" role="status"></div>${exam && q.mediaType === "video" ? '<button class="button secondary" id="play-video" hidden>Odtwórz film</button>' : ""}<div id="answer-area"></div></div></div></section><div id="feedback-area"></div>
    <div class="session-bottom"><a class="text-link" href="#/">Wróć na pulpit</a><button type="button" class="link-button" id="finish">Zakończ sesję</button></div>`;
       action($("#finish"), "click", () => {
         if (
@@ -446,6 +455,16 @@ export async function session(ctx) {
       mediaBox.hidden =
         exam && ["loading", "read", "technical"].includes(s.phase);
     const phase = $("#phase");
+    if (applyVideoSpeed) {
+      if (!pendingSpeed) applyVideoSpeed(s.playbackRate);
+      if (exam) {
+        const control = $(".speed");
+        if (s.phase === "read" && control.parentNode === mediaBox)
+          phase.before(control);
+        else if (s.phase !== "read" && control.parentNode !== mediaBox)
+          mediaBox.append(control);
+      }
+    }
     const area = $("#answer-area");
     const immediate = studyVideo && $("#video-answer-mode").value === "immediate";
     const canAnswer = !mediaFailed && (browserReady || (immediate && q.mediaReady));
@@ -453,6 +472,10 @@ export async function session(ctx) {
     if (studyVideo)
       $(".video-answer-mode").hidden = s.phase === "technical" || s.phase === "feedback";
     if (s.phase !== "media" && exam) expansion?.close();
+    const canPlayExamVideo = exam && m?.tagName === "VIDEO" &&
+      (s.phase === "media" || (s.phase === "answer" && q.scope === "special"));
+    const playButton = $("#play-video");
+    if (playButton && !canPlayExamVideo) playButton.hidden = true;
     if (s.phase === "technical") {
       phase.innerHTML =
         notice(
@@ -506,7 +529,7 @@ export async function session(ctx) {
       phase.innerHTML = '<p class="hint">Przygotowywanie pytania…</p>';
     else if (s.phase === "media")
       phase.innerHTML =
-        '<p class="hint">Obejrzyj film. Po projekcji rozpocznie się czas na odpowiedź.</p><button class="button secondary" id="play-video" hidden>Odtwórz film</button>';
+        '<p class="hint">Obejrzyj film. Po projekcji rozpocznie się czas na odpowiedź.</p>';
     else if (!quick) phase.replaceChildren();
     if (
       exam &&
@@ -522,7 +545,7 @@ export async function session(ctx) {
           } else if (s.mediaStartedAt) {
             const elapsed = Math.max(
               0,
-              (Date.now() + offset - s.mediaStartedAt) / 1000,
+              (Date.now() + offset - s.mediaStartedAt) * s.playbackRate / 1000,
             );
             if (elapsed >= m.duration) {
               reportError();
@@ -534,27 +557,15 @@ export async function session(ctx) {
         if (m.readyState >= 1) seek();
         else m.addEventListener("loadedmetadata", seek, { once: true });
       }
-      const shouldPlay =
-        (s.phase === "media" || q.scope === "special") &&
+      const shouldPlay = canPlayExamVideo &&
         (previous?.phase !== s.phase ||
           previous?.position !== s.position ||
           previous?.round !== s.round);
       if (shouldPlay && !m.ended) {
-        const resume = () =>
-          m.play().catch(() => {
-            if (!ctx.alive() || m.ended) return;
-            const b = $("#play-video") || document.createElement("button");
-            b.hidden = false;
-            b.className = "button secondary";
-            b.textContent = "Odtwórz film";
-            phase.append(b);
-            b.onclick = () =>
-              m
-                .play()
-                .then(() => b.remove())
-                .catch(reportError);
-          });
-        resume();
+        m.play().catch(() => {
+          if (ctx.alive() && key === newKey && !m.ended && s.phase === next.phase)
+            playButton.hidden = false;
+        });
       }
     }
     const choosingEarly = s.phase === "loading" && immediate && q.mediaReady;
