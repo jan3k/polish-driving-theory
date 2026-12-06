@@ -119,9 +119,11 @@ export async function checkFailures(page, { url, target, db }) {
 export async function checkExamVideo(page, url) {
   await page.goto(url + "/#/ustawienia");
   await page.locator("#video-answer-mode").selectOption("immediate");
+  await page.locator("#feedback-mode").selectOption("quick");
   const session = await exampleExamVideo(page, url);
   await page.goto(url + "/#/sesja/" + session.id);
   await expect(page.locator("#video-answer-mode")).toHaveCount(0);
+  await expect(page.locator("#feedback-mode")).toHaveCount(0);
   await expect(page.locator("#media-box")).toBeHidden();
   await page.locator("#start-material").click();
   const media = page.locator("video");
@@ -137,4 +139,9 @@ export async function checkExamVideo(page, url) {
   await until(page, () => { const m = document.querySelector("video"); return m?.readyState >= 2 && m.currentTime > m.duration - .2; });
   assert.ok(await media.evaluate(m => m.paused && !m.controls));
   await expect(page.locator(".feedback")).toHaveCount(0);
+  await expect(page.locator("#feedback-mode, .answer.correct")).toHaveCount(0);
+  await page.locator("[data-choice]").first().click();
+  await page.locator("#submit-choice").click();
+  await expect(page.locator(".session-progress")).toContainText("Pytanie 2 z 32");
+  await expect(page.locator("#feedback-mode, .feedback, .answer.correct")).toHaveCount(0);
 }

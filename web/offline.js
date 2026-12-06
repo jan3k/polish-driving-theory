@@ -17,6 +17,12 @@ import {
   go,
 } from "./common.js";
 import { videoAnswerControl, bindVideoAnswerMode } from "./media-preference.js";
+import {
+  bindFeedbackMode,
+  feedbackModeControl,
+  isQuickFeedback,
+  scheduleQuickAdvance,
+} from "./feedback-mode.js";
 import { feedbackHtml, optionLabel } from "./session.js";
 export const offlineAvailable = window.isSecureContext && "serviceWorker" in navigator && "caches" in window;
 export const offlineHint = window.isSecureContext
@@ -221,11 +227,36 @@ export async function offlineSession(ctx) {
   let p = await read("packs", ctx.id);
   if (!p) throw Error("Nie znaleziono pakietu na tym urządzeniu.");
   let blobUrl = "";
+  let cancelAdvance;
   ctx.cleanup(() => {
+    cancelAdvance?.();
     if (blobUrl) URL.revokeObjectURL(blobUrl);
   });
-  async function draw() {
+
+  async function updatePack(stores, apply) {
+    let saved;
+    await write(stores, (tx) => {
+      const packs = tx.objectStore("packs");
+      const request = packs.get(ctx.id);
+      request.onsuccess = () => {
+        saved = request.result;
+        if (saved && apply(saved, tx)) packs.put(saved);
+      };
+    });
+    if (!saved) throw Error("Nie znaleziono pakietu na tym urządzeniu.");
+    return saved;
+  }
+
+  function focusHeading(selector) {
+    const title = $(selector);
+    title.tabIndex = -1;
+    window.scrollTo(0, 0);
+    title.focus({ preventScroll: true });
+  }
+
+  async function draw(focus = false) {
     if (!ctx.alive()) return;
+    cancelAdvance?.();
     if (blobUrl) {
       URL.revokeObjectURL(blobUrl);
       blobUrl = "";
@@ -234,9 +265,11 @@ export async function offlineSession(ctx) {
       main.innerHTML =
         heading("Podsumowanie offline") +
         `<section class="panel"><h2>${esc(p.name)}</h2><div class="progress-number">${fmt(p.correct)} / ${fmt(p.items.length)}</div><p>Poprawne odpowiedzi</p><a class="button primary" href="#/offline">Wróć do pakietów</a></section>`;
+      if (focus) focusHeading("h1");
       return;
     }
-    const item = p.items[p.position],
+    const position = p.position,
+      item = p.items[position],
       q = item.question;
     let choice = p.feedback?.selected || null,
       confidence = "";
@@ -250,10 +283,11 @@ export async function offlineSession(ctx) {
       )
         .map(
           ([k, v]) =>
-            `<button class="answer" data-k="${esc(k)}" aria-pressed="${choice === k}"><span class="answer-code">${esc(k)}</span>${esc(q.kind === "TN" ? optionLabel(q, k) : v)}</button>`,
+            `<button class="answer" data-k="${esc(k)}" aria-pressed="${choice === k}"><span class="answer-code">${esc(k)}</span><span>${esc(q.kind === "TN" ? optionLabel(q, k) : v)}</span></button>`,
         )
-        .join("")}</fieldset>
-  ${!p.feedback ? `<label class="standalone-field">Pewność<select id="local-confidence"><option value="">Bez oceny</option><option value="sure">Wiem</option><option value="uncertain">Waham się</option><option value="guess">Zgaduję</option></select></label><button id="local-submit" class="button primary" disabled>Zatwierdź odpowiedź</button>` : ""}</div></div></section><div id="local-feedback"></div><a class="text-link block" href="#/offline">Wróć do pakietów</a>`;
+        .join("")}</fieldset><span class="sr-only" id="local-quick-result" role="status" aria-atomic="true"></span>
+  ${!p.feedback ? `<div id="local-actions"><label class="standalone-field">Pewność<select id="local-confidence"><option value="">Bez oceny</option><option value="sure">Wiem</option><option value="uncertain">Waham się</option><option value="guess">Zgaduję</option></select></label><button id="local-submit" class="button primary" disabled>Zatwierdź odpowiedź</button>${feedbackModeControl}</div>` : ""}</div></div></section><div id="local-feedback"></div><a class="text-link block" href="#/offline">Wróć do pakietów</a>`;
+    if (focus) focusHeading(".session-card h2");
     const mediaBox = $("#offline-media"),
       choices = $("#local-choices"),
       submit = $("#local-submit"),
@@ -267,7 +301,7 @@ export async function offlineSession(ctx) {
       if (!current()) return;
       choices.disabled = !!p.feedback || saving || failed || (!ready && !immediate());
       if (submit) submit.disabled = choices.disabled || !choice;
-      status.hidden = !preference || ready || failed;
+      status.hidden = !!p.feedback || !preference || ready || failed;
       if (!status.hidden)
         status.textContent = immediate()
           ? "Film się ładuje. Możesz już odpowiedzieć."
@@ -311,30 +345,65 @@ export async function offlineSession(ctx) {
     }
 
     if (preference) bindVideoAnswerMode(refreshChoices);
+    if (!p.feedback) bindFeedbackMode();
     refreshChoices();
     if (q.mediaUrl)
       loadMedia().catch(() => unavailable("Nie udało się odczytać materiału. Pobierz pakiet ponownie."));
-    if (p.feedback) {
-      $("#local-feedback").innerHTML =
-        feedbackHtml(q, {
+    function showFeedback() {
+      const quick = isQuickFeedback();
+      const panel = $("#local-feedback");
+      if (quick) {
+        $("#local-actions")?.remove();
+        preference?.closest("label")?.remove();
+        choices.disabled = true;
+        choices.classList.add("quick-answer-feedback");
+        $("legend", choices).textContent = "Odpowiedzi";
+        for (const button of $$("[data-k]", choices)) {
+          const key = button.dataset.k;
+          button.setAttribute("aria-pressed", String(key === p.feedback.selected));
+          if (key !== item.answer && key !== p.feedback.selected) continue;
+          const correct = key === item.answer;
+          button.classList.add(correct ? "correct" : "incorrect");
+          button.insertAdjacentHTML("beforeend", `<span class="answer-dot" aria-hidden="true">${icon(correct ? "check" : "x", 14)}</span>`);
+        }
+        $("#local-quick-result").textContent = `${p.feedback.correct ? "" : "Błędna odpowiedź. "}Poprawna odpowiedź: ${optionLabel(q, item.answer)}.`;
+        $(".answer.correct", choices)?.scrollIntoView({ block: "nearest" });
+      } else {
+        panel.innerHTML = feedbackHtml(q, {
           ...p.feedback,
           answer: item.answer,
           explanation: item.explanation,
-        }) +
-        '<button id="local-next" class="button primary block">Dalej</button>';
-      $$("[data-related],[data-seek]", $("#local-feedback")).forEach((el) =>
-        el.remove(),
-      );
-      action(
-        $("#local-next"),
-        "click",
-        busy($("#local-next"), async () => {
-          p.position++;
-          p.feedback = null;
-          await write(["packs"], (tx) => tx.objectStore("packs").put(p));
-          draw();
-        }),
-      );
+        });
+        $$("[data-related],[data-seek]", panel).forEach((el) => el.remove());
+      }
+      panel.insertAdjacentHTML("beforeend", `<button id="local-next" class="button primary block"${quick ? " hidden" : ""}>Dalej</button>`);
+      const next = $("#local-next", panel);
+      async function advance() {
+        if (!current() || next.disabled) return;
+        next.disabled = true;
+        try {
+          const saved = await updatePack(["packs"], (pack) => {
+            if (!current() || pack.position !== position || !pack.feedback) return false;
+            pack.position++;
+            pack.feedback = null;
+            return true;
+          });
+          if (!current()) return;
+          p = saved;
+          await draw(saved.position !== position);
+        } catch (error) {
+          if (!current()) return;
+          next.hidden = false;
+          next.disabled = false;
+          tell(error.message || "Nie udało się przejść dalej. Spróbuj ponownie.");
+        }
+      }
+      action(next, "click", advance);
+      if (quick) cancelAdvance = scheduleQuickAdvance(advance);
+    }
+
+    if (p.feedback) {
+      showFeedback();
       return;
     }
     const opened = Date.now();
@@ -370,30 +439,24 @@ export async function offlineSession(ctx) {
             timeMs: Math.max(0, at - opened),
           };
         try {
-          await write(["packs", "attempts"], (tx) => {
-            const ps = tx.objectStore("packs");
-            const req = ps.get(p.id);
-            req.onsuccess = () => {
-              const saved = req.result;
-              if (!saved || saved.position !== p.position || saved.feedback) {
-                p = saved || p;
-                return;
-              }
-              saved.feedback = {
-                selected: attempt.choice,
-                correct: attempt.choice === item.answer,
-              };
-              saved.correct += Number(saved.feedback.correct);
-              ps.put(saved);
-              tx.objectStore("attempts").add(attempt);
-              p = saved;
+          p = await updatePack(["packs", "attempts"], (saved, tx) => {
+            if (saved.position !== position || saved.feedback) return false;
+            saved.feedback = {
+              selected: attempt.choice,
+              correct: attempt.choice === item.answer,
             };
+            saved.correct += Number(saved.feedback.correct);
+            tx.objectStore("attempts").add(attempt);
+            return true;
           });
         } finally {
           saving = false;
           refreshChoices();
         }
-        await draw();
+        if (current()) {
+          if (p.position === position && p.feedback && isQuickFeedback()) showFeedback();
+          else await draw(p.position !== position);
+        }
         syncAttempts().catch(() => {});
       },
     );
