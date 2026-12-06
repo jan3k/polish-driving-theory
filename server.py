@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent
 DATA = editorial.DATA
 WEB = ROOT / "web"
 ORIGIN = os.getenv("PRAWKO_ORIGIN", "").rstrip("/")
-ALLOWED_HOSTS = {"localhost", "127.0.0.1", "[::1]"}
+ALLOWED_HOSTS = {"localhost", "127.0.0.1", "::1"}
 if ORIGIN:
     ALLOWED_HOSTS.add(urlsplit(ORIGIN).hostname)
 MAX_BODY = 48 * 1024 * 1024
@@ -56,7 +56,13 @@ def token():
 
 def read_report(db):
     value = db.execute("SELECT report FROM source_releases JOIN catalog_state USING(stamp)").fetchone()
-    return json.loads(value[0]) if value else {}
+    report = json.loads(value[0]) if value else {}
+    path = DATA / "import-report.json"
+    if path.exists():
+        detailed = json.loads(path.read_text())
+        if detailed.get("catalog_sha") == report.get("catalog_sha") and detailed.get("imported_at") == report.get("imported_at"):
+            return detailed
+    return report
 
 
 def info(db, report):
@@ -175,7 +181,9 @@ class Handler(BaseHTTPRequestHandler):
                     report = read_report(db)
                     result = {"publication":info(db,report),"import":report,
                               "updates":json.loads((DATA/"source-check.json").read_text()) if (DATA/"source-check.json").exists() else {},
-                              "media":json.loads((DATA/"media-report.json").read_text()) if (DATA/"media-report.json").exists() else {}}
+                              "media":report.get("media_readiness", {}),
+                              "law":json.loads((DATA/"law-check.json").read_text()) if (DATA/"law-check.json").exists() else {},
+                              "problems":[dict(row) for row in db.execute("SELECT qid,rev,message,at FROM study_problem ORDER BY at DESC")]}
                 elif path == "/api/admin/queue" and method == "GET":
                     result = editorial.coverage(db, detailed=True)
                 elif path == "/api/admin/check" and method == "POST":

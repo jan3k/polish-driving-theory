@@ -341,7 +341,7 @@ def advance(db, s, clock):
         repeat = []
         for i in db.execute("SELECT * FROM study_item WHERE sid=? AND round=? ORDER BY pos",(s["id"],s["round"])):
             q = json.loads(i["snapshot"])
-            if q["answer"] != i["selected"] or i["confidence"] in ("uncertain","guess"):
+            if i["submitted"] is not None and (q["answer"] != i["selected"] or i["confidence"] in ("uncertain","guess")):
                 repeat.append(q)
         if repeat:
             make_items(db,s["id"],s["round"]+1,repeat)
@@ -534,7 +534,9 @@ def dashboard(db):
             added.update(diff.get("added",[]))
             changed.update(diff.get("changed",[]))
         totals.update(added=len(added),changedSinceStudy=len(changed))
-    active = rows(db,"SELECT id,mode,pos AS position,total FROM study_session WHERE status='active' ORDER BY updated DESC LIMIT 1")
+    active = rows(db,"""SELECT id,mode,pos AS position,total,status FROM study_session
+                        WHERE status='active' OR (status='technical' AND mode!='exam')
+                        ORDER BY updated DESC LIMIT 20""")
     exams = rows(db,"SELECT id,score,finished AS finishedAt FROM study_session WHERE mode='exam' AND status='finished' ORDER BY finished DESC")
     for e in exams:
         e["passed"] = e["score"] >= 68
@@ -546,7 +548,7 @@ def dashboard(db):
         days = max(1, (date.fromisoformat(exam_date) - day(clock)).days + 1)
         goal = math.ceil(target / days)
     totals.update(total=len(qs),topics=sorted(topics.values(),key=lambda t:t["name"]),
-                  activeSession=active[0] if active else None,exams=exams,examDate=exam_date,dailyGoal=goal)
+                  activeSession=active[0] if active else None,openSessions=active,exams=exams,examDate=exam_date,dailyGoal=goal)
     return totals
 
 
@@ -676,6 +678,8 @@ def restore(db, data):
             if not isinstance(records,list):
                 raise ValueError("Nieprawidłowy format tabel w kopii.")
             for r in records:
+                if isinstance(r,dict) and name == "study_session" and "media_started" not in r:
+                    r = dict(r,media_started=None)
                 if not isinstance(r,dict) or set(r) != set(columns):
                     raise ValueError("Nieprawidłowe kolumny w kopii.")
                 if name == "study_session" and r["id"] in skip_sessions:
