@@ -1250,7 +1250,13 @@ pre {
   border-bottom: 1px solid var(--line);
 }
 .answer-panel .video-answer-mode select { background: var(--nav); }
-.settings-grid .video-answer-mode + .hint { margin-top: 12px; }
+.answer-panel .feedback-mode {
+  margin-top: 14px;
+  display: grid;
+  gap: 6px;
+}
+.answer-panel .feedback-mode select { background: var(--nav); }
+.settings-grid .form-stack + .hint { margin-top: 12px; }
 .answer-group {
   display: grid;
   gap: 8px;
@@ -1312,6 +1318,13 @@ pre {
   color: var(--surface);
 }
 .answer.incorrect .answer-dot { background: var(--bad); }
+.quick-answer-feedback .answer.correct {
+  box-shadow: inset 0 0 0 1px var(--good);
+}
+.quick-answer-feedback .answer.correct .answer-dot {
+  width: 24px;
+  height: 24px;
+}
 .confidence {
   margin: 17px 0;
 }

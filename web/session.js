@@ -17,6 +17,12 @@ import {
   topicLabel,
 } from "./common.js";
 import { videoAnswerControl, bindVideoAnswerMode } from "./media-preference.js";
+import {
+  bindFeedbackMode,
+  feedbackModeControl,
+  isQuickFeedback,
+  scheduleQuickAdvance,
+} from "./feedback-mode.js";
 
 export const statuses = {
   missing: "Brak opracowania",
@@ -247,6 +253,13 @@ export async function session(ctx) {
     expired = false,
     mediaFailed = false;
   let stalled, expansion, browserReady;
+  let cancelQuickAdvance, advancingKey, retryQuickAdvance = false;
+  function clearQuickAdvance() {
+    cancelQuickAdvance?.();
+    cancelQuickAdvance = undefined;
+    retryQuickAdvance = false;
+  }
+  ctx.cleanup(clearQuickAdvance);
   ctx.cleanup(() => expansion?.dispose());
   ctx.cleanup(() => clearTimeout(stalled));
   const update = async (fn) => {
@@ -376,16 +389,26 @@ export async function session(ctx) {
       expired = false;
     }
     if (s.status === "finished") {
+      clearQuickAdvance();
       clearInterval(clockJob);
       expansion?.dispose();
       showResult(s);
+      if (previous?.phase === "feedback") {
+        const title = $(".page-heading h1");
+        title.tabIndex = -1;
+        window.scrollTo(0, 0);
+        title.focus({ preventScroll: true });
+      }
       return;
     }
     const q = s.question,
       exam = s.mode === "exam",
+      feedback = !exam && s.phase === "feedback" ? s.feedback : null,
+      quick = Boolean(feedback && isQuickFeedback()),
       studyVideo = !exam && q.mediaType === "video",
       newKey = `${s.round}/${s.position}/${q.rev}`;
     const fresh = key !== newKey;
+    if (fresh || !quick) clearQuickAdvance();
     if (fresh) {
       expansion?.dispose();
       expansion = undefined;
@@ -484,7 +507,7 @@ export async function session(ctx) {
     else if (s.phase === "media")
       phase.innerHTML =
         '<p class="hint">Obejrzyj film. Po projekcji rozpocznie się czas na odpowiedź.</p><button class="button secondary" id="play-video" hidden>Odtwórz film</button>';
-    else phase.replaceChildren();
+    else if (!quick) phase.replaceChildren();
     if (
       exam &&
       m?.tagName === "VIDEO" &&
@@ -541,9 +564,8 @@ export async function session(ctx) {
       clock();
       return;
     }
-    const feedback = s.feedback;
     const focusChoice = document.activeElement?.dataset.choice;
-    area.innerHTML = `<fieldset class="answer-group ${q.kind === "TN" ? "binary-choices" : ""}"><legend>${feedback ? "Odpowiedzi" : "Wybierz odpowiedź"}</legend>${Object.entries(
+    area.innerHTML = `<fieldset class="answer-group ${q.kind === "TN" ? "binary-choices" : ""} ${quick ? "quick-answer-feedback" : ""}"><legend>${feedback ? "Odpowiedzi" : "Wybierz odpowiedź"}</legend>${Object.entries(
       q.options,
     )
       .map(
@@ -564,6 +586,10 @@ export async function session(ctx) {
         .join("")}</fieldset>`;
     if (!feedback)
       area.innerHTML += `<button id="submit-choice" class="button primary" ${!s.selected && !exam ? "disabled" : ""}>${exam ? (s.selected ? "Zatwierdź i przejdź dalej" : "Dalej bez odpowiedzi") : "Zatwierdź odpowiedź"} ${icon("arrow", 17)}</button>`;
+    if (!exam && !feedback) {
+      area.insertAdjacentHTML("beforeend", feedbackModeControl);
+      bindFeedbackMode();
+    }
     if (focusChoice && !feedback) area.querySelector(`[data-choice="${CSS.escape(focusChoice)}"]`)?.focus({ preventScroll: true });
     $$("[data-choice]").forEach((el) =>
       action(el, "click", () => {
@@ -582,22 +608,44 @@ export async function session(ctx) {
       }),
     );
     if (feedback) {
-      $("#feedback-area").innerHTML =
-        feedbackHtml(q, feedback) +
-        `<button class="button primary block" id="next-question">${s.position === s.total && s.mode !== "mastery" ? "Pokaż podsumowanie" : "Następne pytanie"} ${icon("arrow", 17)}</button>` + studyTools(q);
-      bindTools(q);
-      bindRelated($("#feedback-area"), m?.tagName === "VIDEO" ? m : null);
-      action(
-        $("#next-question"),
-        "click",
-        busy($("#next-question"), () => emit("next")),
-      );
-      if (previous?.phase === "answer") {
-        const heading = $("#feedback-area h2");
-        heading.tabIndex = -1;
-        heading.focus({ preventScroll: true });
-        $("#feedback-area").scrollIntoView({ block: "start" });
+      const feedbackArea = $("#feedback-area");
+      const nextButton = `<button class="button primary block" id="next-question">${s.position === s.total && s.mode !== "mastery" ? "Pokaż podsumowanie" : "Następne pytanie"} ${icon("arrow", 17)}</button>`;
+      const stillOnFeedback = () =>
+        ctx.alive() && key === newKey && s.status !== "finished" && s.phase === "feedback";
+      const advance = async () => {
+        if (!stillOnFeedback() || advancingKey === newKey) return;
+        advancingKey = newKey;
+        try {
+          await emit("next");
+        } finally {
+          if (advancingKey === newKey) advancingKey = undefined;
+        }
+        if (quick && stillOnFeedback()) {
+          retryQuickAdvance = true;
+          render(s);
+        }
+      };
+      if (quick) {
+        const announcement = `${feedback.correct ? "" : "Błędna odpowiedź. "}Poprawna odpowiedź: ${optionLabel(q, feedback.answer)}`;
+        if (phase.textContent !== announcement)
+          phase.innerHTML = `<span class="sr-only">${esc(announcement)}</span>`;
+        feedbackArea.innerHTML = retryQuickAdvance ? nextButton : "";
+        if (!cancelQuickAdvance) {
+          area.querySelector(".answer.correct")?.scrollIntoView({ block: "nearest" });
+          cancelQuickAdvance = scheduleQuickAdvance(advance);
+        }
+      } else {
+        feedbackArea.innerHTML = feedbackHtml(q, feedback) + nextButton + studyTools(q);
+        bindTools(q);
+        bindRelated(feedbackArea, m?.tagName === "VIDEO" ? m : null);
+        if (previous?.phase === "answer") {
+          const heading = $("#feedback-area h2");
+          heading.tabIndex = -1;
+          heading.focus({ preventScroll: true });
+          feedbackArea.scrollIntoView({ block: "start" });
+        }
       }
+      action($("#next-question"), "click", busy($("#next-question"), advance));
     }
     clock();
   }

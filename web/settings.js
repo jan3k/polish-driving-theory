@@ -15,6 +15,7 @@ import {
 } from "./common.js";
 import { lookupForm, bindLookup } from "./editor.js";
 import { videoAnswerControl, bindVideoAnswerMode } from "./media-preference.js";
+import { feedbackModeControl, bindFeedbackMode } from "./feedback-mode.js";
 import { statuses } from "./session.js";
 let token = "";
 function download(name, obj) {
@@ -33,10 +34,11 @@ export async function settings(ctx) {
   main.innerHTML =
     heading("Ustawienia") +
     `<div class="settings-grid"><section class="panel"><h2>Plan nauki</h2><form id="plan" class="form-stack"><label>Planowana data egzaminu<input type="date" name="date" value="${esc(d.examDate || "")}"></label><p class="hint">Dzienny cel uwzględnia pozostały czas i pytania do nauki.</p><button class="button primary">Zapisz datę</button></form></section><section class="panel"><h2>Wygląd</h2><label>Motyw<select id="appearance"><option value="system">Zgodny z systemem</option><option value="light">Jasny</option><option value="dark">Ciemny</option></select></label></section>
- <section class="panel"><h2>Filmy w nauce</h2>${videoAnswerControl}<p class="hint">Wybór dotyczy nauki, zaliczeń działów i pakietów offline na tym urządzeniu. Egzamin próbny zachowuje własną kolejność prezentacji.</p></section>
+ <section class="panel"><h2>Odpowiedzi w nauce</h2><div class="form-stack">${feedbackModeControl}${videoAnswerControl}</div><p class="hint">Ustawienia dotyczą nauki, zaliczeń działów i pakietów offline w tej przeglądarce.</p></section>
  <section class="panel"><h2>Kopia postępu</h2><p>Eksportuj historię nauki i ustawienia do pliku JSON. Kopię możesz odtworzyć z tego urządzenia.</p><div class="form-stack"><button class="button secondary" id="export">${icon("download", 16)} Eksportuj postęp</button><form id="restore" class="form-stack"><label>Plik kopii<input name="backup" type="file" accept=".json,application/json" required></label><button class="button secondary">Przywróć postęp</button></form></div></section>
  <section class="panel"><h2>Dane i zawartość</h2><p>Wersja katalogu, pochodzenie materiałów i postęp opracowania pytań.</p><div class="form-stack"><a class="button secondary" href="#/zrodla">Źródła i opracowanie ${icon("arrow", 16)}</a><a class="text-link" href="#/admin">${icon("lock", 15)} Panel administratora</a></div></section></div>`;
   bindVideoAnswerMode();
+  bindFeedbackMode();
   $("#appearance").value = window.prawkoTheme.preference;
   action($("#appearance"), "change", (e) => window.prawkoTheme.set(e.target.value));
   action($("#plan"), "submit", async (e) => {
