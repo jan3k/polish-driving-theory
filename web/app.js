@@ -122,14 +122,17 @@ async function route() {
   document.querySelector("#breadcrumb").innerHTML =
     `<span class="crumb-root">Prawko B</span><span class="crumb-divider">/</span>${esc(title)}`;
   main.setAttribute("aria-busy", "true");
-  // Keep the previous frame until the next view arrives on a fast connection.
-  const previous = main.firstElementChild;
-  for (const child of main.children) child.inert = true;
-  const loading = setTimeout(() => {
-    if (id === serial && main.firstElementChild === previous) {
-      main.innerHTML = '<div class="loading" role="status"><span></span>Wczytywanie…</div>';
-    }
-  }, 220);
+  main.innerHTML = heading(key === "" ? "Twój pulpit" : title) +
+    '<div class="loading" role="status" aria-label="Wczytywanie danych" hidden><span aria-hidden="true"></span></div>';
+  const indicator = main.querySelector(".loading");
+  const loading = setTimeout(() => { indicator.hidden = false; }, 350);
+  if (currentView && currentView !== url.pathname && !reducedMotion.matches) {
+    entryAnimation = main.animate(
+      [{ opacity: 0.94, translate: "0 5px" }, { opacity: 1, translate: "0 0" }],
+      { duration: 180, easing: "cubic-bezier(.2,.7,.25,1)" },
+    );
+  }
+  currentView = url.pathname;
   window.scrollTo(0, 0);
   main.focus({ preventScroll: true });
   const ctx = {
@@ -160,17 +163,7 @@ async function route() {
     document.querySelector("#retry-view").onclick = route;
   } finally {
     clearTimeout(loading);
-    if (ctx.alive()) {
-      main.removeAttribute("aria-busy");
-      const view = url.pathname;
-      if (currentView && currentView !== view && !reducedMotion.matches) {
-        entryAnimation = main.animate(
-          [{ opacity: 0.94, translate: "0 5px" }, { opacity: 1, translate: "0 0" }],
-          { duration: 180, easing: "cubic-bezier(.2,.7,.25,1)" },
-        );
-      }
-      currentView = view;
-    }
+    if (ctx.alive()) main.removeAttribute("aria-busy");
   }
 }
 window.addEventListener("hashchange", route);
