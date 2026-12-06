@@ -1,5 +1,3 @@
-//! Check Ministry publication metadata and compare the candidate without activating it.
-
 mod workbook;
 
 use anyhow::{Context, Result, bail, ensure};

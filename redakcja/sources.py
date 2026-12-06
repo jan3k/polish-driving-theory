@@ -1,5 +1,3 @@
-"""Pobieranie i indeksowanie oficjalnych materiałów. Brak płatnego API."""
-
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 import argparse
@@ -217,6 +215,8 @@ def index(refresh=False):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description="Pobieranie i indeksowanie oficjalnych materiałów. Brak płatnego API."
+    )
     parser.add_argument("--refresh", action="store_true")
     index(parser.parse_args().refresh)

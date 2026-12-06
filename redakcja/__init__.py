@@ -1,1 +1,0 @@
-"""Lokalny warsztat redakcyjny."""

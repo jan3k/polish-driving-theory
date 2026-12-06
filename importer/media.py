@@ -1,5 +1,3 @@
-"""CRC, decode, transcode and retain immutable source files for all referenced media."""
-
 import concurrent.futures
 import json
 import os
@@ -198,7 +196,6 @@ def relative(folder, path):
 
 
 def publish_web(folder, temporary, suffix):
-    """Content address derivatives so a prepared update never edits the live file."""
     digest = sha(temporary)
     directory = folder / "web" / digest[:2]
     directory.mkdir(parents=True, exist_ok=True)
@@ -247,9 +244,6 @@ def has_missing_mpo_image(data, tiff_start, segment_end):
 
 
 def primary_jpeg(folder, original):
-    # Some cameras emit an MPF index although the auxiliary image was removed by
-    # the publisher. Strip only that APP2 segment from the browser copy. Keep
-    # the EXIF, quantization tables and the entire compressed primary image.
     data = original.read_bytes()
     if not data.startswith(b"\xff\xd8"):
         return None
@@ -402,7 +396,6 @@ def convert(folder, name, original, digest):
     os.close(handle)
     tmp = Path(tmp)
     try:
-        # Even dimensions are obtained by padding at most one row/column without cropping.
         encoder = [
             "-threads",
             "2",
@@ -617,7 +610,7 @@ def prepare_media(folder, zips, workers=4, force=False, names=None):
                 name = jobs[job]
                 try:
                     record = job.result()
-                except Exception as err:  # noqa: BLE001 - checkpoint independent decoder and archive failures
+                except Exception as err:
                     failed.append(name)
                     db.execute(
                         "UPDATE assets SET status='error', details=? WHERE name=? AND fingerprint=?",

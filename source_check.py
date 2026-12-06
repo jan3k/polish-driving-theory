@@ -1,5 +1,3 @@
-"""Osobne kontrole publikacji MI i dokumentów stanowiących podstawę komentarzy."""
-
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 import hashlib
@@ -9,8 +7,6 @@ import subprocess
 
 import editorial
 
-# Publikacja tekstu jednolitego rozporządzenia ma własny adres. Wykaz zmian
-# w ELI jest natomiast prowadzony pod adresem pierwotnego aktu.
 ORIGINAL_ACTS = {"znaki": "DU/2002/1393", "techniczne": "DU/2003/262"}
 
 

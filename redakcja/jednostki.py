@@ -1,5 +1,3 @@
-"""Kontrola hierarchii przytoczonych jednostek w wyciągu z tekstu aktu."""
-
 from functools import lru_cache
 import re
 
@@ -18,8 +16,6 @@ def sections(text):
             match = ARTICLE.match(text, offset)
             if match:
                 starts.append(match)
-        # Paragraf zapisany wewnątrz przytoczonego nowego brzmienia
-        # przepisu należy do cytatu, a nie do struktury aktu zmieniającego.
         quote_depth = max(0, quote_depth + line.count("„") - line.count("”"))
         offset += len(line)
     result = {}
@@ -48,8 +44,6 @@ def subunit(blocks, level, number):
 
 
 def validate(text, citation):
-    # W historycznych zapisach „art. 19 ust. 1 i 20 ust. 3” drugi człon
-    # pomija powtórzenie słowa „art.”.
     citation = re.sub(
         r"\b(i|oraz)\s+(\d+[a-z]*)\s+(?=ust\.)", r"\1 art. \2 ", citation, flags=re.I
     )

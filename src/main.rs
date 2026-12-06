@@ -164,7 +164,6 @@ async fn read_post(headers: &HeaderMap, body: Body) -> Result<Bytes> {
     })
 }
 
-// Return a start offset and a length. A malformed or unsatisfiable range yields 416.
 fn byte_range(raw: &str, size: u64) -> Option<(u64, u64)> {
     let (a, b) = raw.trim().strip_prefix("bytes=")?.split_once('-')?;
     if size == 0 || !a.bytes().chain(b.bytes()).all(|n| n.is_ascii_digit()) {
@@ -203,8 +202,6 @@ fn safe_path(root: &Path, relative: &Path, public: bool) -> Result<PathBuf> {
     Ok(path)
 }
 
-// Opening, stat and seek run on the blocking pool. The body then reads only as
-// fast as the client consumes it and stops at the end of the selected range.
 fn file_response(path: &Path, parts: &Parts, media: bool) -> Result<Response> {
     let mut file = File::open(path)?;
     let size = file.metadata()?.len();

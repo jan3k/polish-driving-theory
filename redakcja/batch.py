@@ -1,5 +1,3 @@
-"""Przygotuj pakiety dowodowe całej bazy i odtwarzalne, prywatne szkice AI."""
-
 import argparse
 import base64
 from collections import Counter, defaultdict
@@ -29,8 +27,6 @@ def init_work(db):
         seq INTEGER PRIMARY KEY, id INTEGER NOT NULL, rev TEXT NOT NULL, model TEXT,
         processed TEXT NOT NULL, seconds REAL NOT NULL, evidence TEXT,
         candidate TEXT, state TEXT NOT NULL, reason TEXT NOT NULL)""")
-    # Stare próby poprzedzały zamrażanie zestawu źródeł. Zostaw ich oryginalną
-    # odpowiedź i rzeczywisty czas, bez przypisywania im późniejszych fragmentów.
     db.execute("""INSERT INTO editorial_trials(id,rev,model,processed,seconds,evidence,candidate,state,reason)
         SELECT w.id,w.rev,w.model,w.processed,w.seconds,NULL,w.candidate,w.state,w.reason
         FROM editorial_work w WHERE w.processed IS NOT NULL AND NOT EXISTS
@@ -78,8 +74,6 @@ def prepare(db):
 
 def preview_image(path):
     if path.suffix == ".mp4":
-        # Próbki obejmują cały przedział filmu. Decyzję o publikacji materiału
-        # filmowego podejmuje recenzent po obejrzeniu oryginalnego przebiegu.
         duration = float(
             subprocess.check_output(
                 [
@@ -262,7 +256,9 @@ def process(db, limit, model, ids, retry):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description="Przygotuj pakiety dowodowe całej bazy i odtwarzalne, prywatne szkice AI."
+    )
     parser.add_argument("action", choices=("prepare", "draft", "report", "export"))
     parser.add_argument("--limit", type=int)
     parser.add_argument("--ids", nargs="*", type=int, default=[])

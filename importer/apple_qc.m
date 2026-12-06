@@ -1,5 +1,3 @@
-/* Optional native macOS decoder for verifying MP4 playback with AVFoundation.
- */
 #import <AVFoundation/AVFoundation.h>
 #import <CoreMedia/CoreMedia.h>
 #import <CoreVideo/CoreVideo.h>
@@ -50,8 +48,6 @@ int main(int argc, char **argv) {
           CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(current));
       double dt = CMTimeGetSeconds(CMSampleBufferGetDuration(current));
       if (pts + 0.0005 < firstMediaPTS) {
-        // AVFoundation shows a cover frame at zero when an edit list delays
-        // the first encoded video sample (common when the WMV contains audio).
         leadingCoverFrames++;
         CFRelease(current);
         continue;

@@ -1,5 +1,3 @@
-"""Discover official catalogue links, inspect the candidate and persist check results."""
-
 import fcntl
 import hashlib
 import json

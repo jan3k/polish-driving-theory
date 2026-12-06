@@ -1,5 +1,3 @@
-"""Rewizje opracowań, kolejka dowodów i klasyfikacja autorska."""
-
 import argparse
 from collections import Counter
 import datetime as dt
@@ -21,8 +19,6 @@ STATUSES = ("missing", "draft", "source_checked", "human_reviewed", "disputed", 
 COMPLETE = {"source_checked", "human_reviewed"}
 UNSORTED = "Do przypisania"
 
-# Reguły wskazują wyłącznie temat poruszony w treści. Opisują pochodzenie
-# przypisania i nie zastępują recenzji sytuacji widocznej w materiale.
 TOPICS = {
     "Pierwsza pomoc i zdarzenia": r"wyziębion|krwawi|oparze|defibryl|pogotow|udzielić pomocy|poszkodowan|pierwszej pomocy|ratowni|ratunkow|resuscyt|oddech|krwot|opatrun|wypadku|rany|reanim|nieprzytom|reaguje na głos",
     "Przejazdy kolejowe": r"kolejow|zapór|półzap|pociąg|rogatk",
@@ -54,8 +50,6 @@ def init(db):
         seq INTEGER PRIMARY KEY, id INTEGER NOT NULL, rev TEXT NOT NULL,
         payload TEXT NOT NULL, digest TEXT NOT NULL, saved_at TEXT NOT NULL,
         CHECK (length(digest)=64))""")
-    # Migracja pierwotnego ograniczenia, które odrzucało legalne przywrócenie
-    # wcześniejszej wersji w historii A → B → A.
     schema = db.execute(
         "SELECT sql FROM sqlite_master WHERE name='editorial_history'"
     ).fetchone()[0]
@@ -416,7 +410,9 @@ def resume_record(db, record):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description="Rewizje opracowań, kolejka dowodów i klasyfikacja autorska."
+    )
     parser.add_argument(
         "action",
         choices=["resume", "report", "queue", "import", "export", "watch-sources"],

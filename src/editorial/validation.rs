@@ -163,8 +163,6 @@ fn validate_complete(
     Ok(())
 }
 
-// The offline editorial tools calculate digests over sorted JSON with a space after
-// each separator (Python json.dumps). Keep that historical byte representation.
 fn encode(value: &Value) -> String {
     match value {
         Value::Array(values) => format!(
