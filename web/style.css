@@ -1216,6 +1216,12 @@ pre {
   margin: 0;
   padding: 0;
 }
+.answer-group legend {
+  margin-bottom: 10px;
+  padding: 0;
+  font-weight: 680;
+}
+.answer-panel, .answer-group { min-width: 0; }
 .answer-group {
   display: grid;
   gap: 8px;
@@ -1262,6 +1268,20 @@ pre {
 .answer:disabled {
   opacity: 1;
 }
+.answer.incorrect {
+  background: var(--warn-bg);
+  border-color: var(--bad);
+}
+.answer.correct .answer-dot, .answer.incorrect .answer-dot {
+  display: grid;
+  place-content: center;
+  border: 0;
+  width: 20px;
+  height: 20px;
+  background: var(--good);
+  color: var(--surface);
+}
+.answer.incorrect .answer-dot { background: var(--bad); }
 .confidence {
   margin: 17px 0;
 }
@@ -1392,6 +1412,30 @@ pre {
   color: #fff;
   box-shadow: 0 4px 18px #0002;
   font-size: 14px;
+}
+@media (min-width: 1024px) {
+  body:is([data-page="sesja"], [data-page="pakiet"]) main {
+    max-width: 1480px;
+  }
+  .session-card, .session-bar, .session-progress, .session-bottom, #feedback-area {
+    max-width: none;
+  }
+  .session-card h1, .session-card h2 { max-width: 58ch; }
+  .session-content:has(> .media-box:not([hidden])):has(.answer-group) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(260px, 1fr);
+    gap: clamp(18px, 2vw, 36px);
+    align-items: start;
+  }
+  .session-content > .media-box { margin-top: 0; }
+  .session-content > .media-box:not(.expanded-video) { margin-bottom: 0; }
+  .session-content > .answer-panel { max-width: 72ch; }
+  .session-content:has(.answer-group) > .media-box:not([hidden]) + .answer-panel {
+    border-left: 1px solid var(--line);
+    padding-left: clamp(15px, 1.6vw, 26px);
+  }
+  .session-progress progress { max-width: none; flex: 1; }
+  .feedback p { max-width: 85ch; }
 }
 @media (min-width: 1600px) {
   #layout {
@@ -1637,6 +1681,16 @@ pre {
   .media-box video {
     max-height: 44dvh;
   }
+  .session-card .binary-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .binary-choices .answer { justify-content: center; gap: 8px; }
+  .binary-choices .answer-code { display: none; }
+  .binary-choices .answer-dot { margin-left: 0; }
+  .answer-panel #submit-choice, .answer-panel #local-submit, #next-question { width: 100%; }
+  .session-card .media-expand, .session-card .video-expand { width: 44px; height: 44px; }
+  .session-card .confidence label { min-height: 44px; margin-right: 8px; }
+  .session-progress { margin: 8px 0 12px; }
   .session-card {
     padding: 14px;
   }
