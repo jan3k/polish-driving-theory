@@ -40,6 +40,14 @@ Domyślny enkoder programowy to libx264. Na macOS opcjonalnie ustaw `PRAWKO_VIDE
 python3 -m importer.media --workers 4 data/cache/mi1.zip data/cache/mi2.zip
 ```
 
+Na macOS można dodatkowo użyć natywnego dekodera AVFoundation. Pierwsza partia sprawdzona tym dekoderem objęła dziesięć pełnych konwersji, w tym film 1920 × 1080. Bieżące pokrycie dekoderami podaje video_decoder_counts w raporcie. Kontrola odczytuje wszystkie prezentowane klatki, czas i obraz końcowy. Rozpoznaje klatkę pokrycia dodawaną przez Apple przed pierwszą próbką MP4, gdy lista edycji opóźnia rozpoczęcie filmu. Wynik widać jako `web.decoder = AVFoundation` w danych medium. To sprawdzenie dekodera systemowego macOS.
+
+```sh
+mkdir -p data/cache/bin
+clang -O3 -Wno-deprecated-declarations -fobjc-arc -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework Foundation importer/apple_qc.m -o data/cache/bin/apple-media-check
+export PRAWKO_APPLE_DECODER="$PWD/data/cache/bin/apple-media-check"
+```
+
 Polecenie weryfikuje zapisany rozmiar i sumy plików używanych ponownie oraz naprawia uszkodzony cache z oryginalnego archiwum. Opcja `--force` wymusza ponowne przygotowanie każdego materiału. Przy braku miejsca można przenieść całość danych i użyć `--data`. W trakcie pracy potrzebne jest miejsce na pobrane ZIP, oryginały materiałów B, MP4 i pliki tymczasowe. Sam główny ZIP 07/2026 zajmuje 9 479 407 818 bajtów.
 
 Kontrole techniczne i częściowy stan opisuje raport importu. Wartości `ready`, `missing` i `error` dotyczą unikalnych wymaganych nazw. Pytania bez źródłowego medium zostały policzone odrębnie w `media_types.none`.

@@ -2,13 +2,14 @@ import argparse
 import concurrent.futures
 import fcntl
 import hashlib
-import os
 import json
+import os
 import shutil
 import sys
 import time
 import zipfile
 from pathlib import Path
+
 from .catalog import database, import_catalog, js, sha, write_report
 from .download import load
 from .media import prepare_media

@@ -1,19 +1,20 @@
 """CRC, decode, transcode and retain immutable source files for all referenced media."""
 
 import concurrent.futures
-from contextlib import ExitStack
 import json
 import os
 import shutil
 import subprocess
 import tempfile
 import zipfile
+from contextlib import ExitStack
 from pathlib import Path
-from .catalog import database, members, sha, js, write_report
+
+from .catalog import database, js, members, sha, write_report
 
 
 def command(args, binary=False):
-    p = subprocess.run(args, capture_output=True, timeout=360)
+    p = subprocess.run(args, check=False, capture_output=True, timeout=360)
     if p.returncode:
         raise ValueError(
             f"{Path(str(args[0])).name}: " + p.stderr.decode(errors="replace")[-1200:]
@@ -379,7 +380,7 @@ def convert(folder, name, original, digest):
                 ]
             )
             result = info(tmp)
-            count, last = decoded(tmp)
+            count, _ = decoded(tmp)
             if (src["width"], src["height"], 1) != (
                 result["width"],
                 result["height"],
@@ -542,6 +543,22 @@ def process(folder, name, entry, archive):
         tmp.unlink(missing_ok=True)
 
 
+def intact_copy(folder, row):
+    if not row["path"] or not row["original_path"]:
+        return False
+    web = folder / row["path"]
+    original = folder / row["original_path"]
+    if (
+        not web.is_file()
+        or not original.is_file()
+        or web.stat().st_size != row["bytes"]
+    ):
+        return False
+    web_digest = sha(web)
+    original_digest = web_digest if original == web else sha(original)
+    return web_digest == row["web_sha256"] and original_digest == row["sha256"]
+
+
 def prepare_media(folder, zips, workers=4, force=False, names=None):
     folder = Path(folder)
     idx, _ = members(zips)
@@ -550,6 +567,14 @@ def prepare_media(folder, zips, workers=4, force=False, names=None):
         active = db.execute(
             """SELECT * FROM assets WHERE name IN (SELECT media FROM questions WHERE active=1)"""
         ).fetchall()
+        required = {
+            row["name"] for row in active if names is None or row["name"] in names
+        }
+        absent = required - idx.keys()
+        if absent:
+            raise ValueError(
+                f"Archiwa nie zawierają {len(absent)} wymaganych nazw. Przekaż komplet ZIP."
+            )
         queue = []
         for row in active:
             name = row["name"]
@@ -560,15 +585,7 @@ def prepare_media(folder, zips, workers=4, force=False, names=None):
                     "Zaimportuj najpierw manifest(y) archiwów dla bieżącego katalogu."
                 )
             if not force and row["status"] == "ready":
-                web = folder / row["path"]
-                original = folder / row["original_path"]
-                if (
-                    web.is_file()
-                    and original.is_file()
-                    and web.stat().st_size == row["bytes"]
-                    and sha(web) == row["web_sha256"]
-                    and (original == web or sha(original) == row["sha256"])
-                ):
+                if intact_copy(folder, row):
                     continue
                 with db:
                     db.execute(
@@ -600,7 +617,7 @@ def prepare_media(folder, zips, workers=4, force=False, names=None):
                 name = jobs[job]
                 try:
                     record = job.result()
-                except Exception as err:
+                except Exception as err:  # noqa: BLE001 - checkpoint independent decoder and archive failures
                     failed.append(name)
                     db.execute(
                         "UPDATE assets SET status='error', details=? WHERE name=? AND fingerprint=?",

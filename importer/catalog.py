@@ -1,14 +1,14 @@
 """Transactional import of the MI catalogue, using only the Python standard library."""
 
 import collections
-import hashlib
 import fcntl
+import hashlib
 import json
 import re
 import sqlite3
 import time
-import zipfile
 import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path, PurePosixPath
 
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
@@ -231,6 +231,21 @@ def prepare(rows, index):
     return source, active, counts
 
 
+def differences(published, incoming):
+    delta = {"added": [], "changed": [], "restored": [], "removed": []}
+    for number in sorted(incoming):
+        if number not in published:
+            delta["added"].append(number)
+        elif not published[number]["active"]:
+            delta["restored"].append(number)
+        elif published[number]["rev"] != incoming[number]["rev"]:
+            delta["changed"].append(number)
+    delta["removed"] = sorted(
+        i for i, row in published.items() if row["active"] and i not in incoming
+    )
+    return delta
+
+
 def import_catalog(
     folder, path, zips=(), meta=None, verified_versions=(), require_ready=True
 ):
@@ -304,19 +319,8 @@ def import_catalog(
             old = {
                 r["id"]: r for r in db.execute("SELECT id,rev,active FROM questions")
             }
-            delta = {"added": [], "changed": [], "restored": [], "removed": []}
+            delta = differences(old, active)
             for i, q in active.items():
-                status = (
-                    "added"
-                    if i not in old
-                    else "restored"
-                    if not old[i]["active"]
-                    else "changed"
-                    if old[i]["rev"] != q["rev"]
-                    else None
-                )
-                if status:
-                    delta[status].append(i)
                 db.execute(
                     "INSERT OR IGNORE INTO revisions(id,rev,record) VALUES(?,?,?)",
                     (i, q["rev"], js(q)),
@@ -340,9 +344,6 @@ def import_catalog(
                         q["issue"],
                     ),
                 )
-            delta["removed"] = sorted(
-                i for i, row in old.items() if row["active"] and i not in active
-            )
             db.executemany(
                 "UPDATE questions SET active=0 WHERE id=?",
                 ((i,) for i in delta["removed"]),
@@ -478,6 +479,12 @@ def _write_report(folder, db):
             "ready": ready,
             "web_bytes": size,
         }
+    report["video_decoder_counts"] = dict(
+        db.execute("""SELECT COALESCE(json_extract(a.details,'$.web.decoder'),'FFmpeg/libavcodec'),count(*)
+        FROM assets a WHERE a.status='ready' AND lower(a.name) LIKE '%.wmv'
+        AND EXISTS(SELECT 1 FROM questions q WHERE q.active=1 AND q.media=a.name)
+        GROUP BY 1""")
+    )
     report["media_notes"] = []
     report["media_errors"] = []
     for media in db.execute("""SELECT a.name,a.details,a.status,group_concat(q.id) AS ids FROM assets a

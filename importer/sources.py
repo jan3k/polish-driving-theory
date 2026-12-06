@@ -10,7 +10,8 @@ import urllib.request
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
-from .catalog import database, prepare, sha, workbook
+
+from .catalog import database, differences, prepare, sha, workbook
 from .download import metadata
 
 PAGES = [
@@ -96,6 +97,7 @@ def _check(folder):
     try:
         pages = {page: discover(page) for page in PAGES}
         first, second = pages.values()
+        state["observed_pages"] = pages
         if first["catalog"] != second["catalog"]:
             raise ValueError(
                 "Strony MI podają odmienne odsyłacze XLSX. Wymagana weryfikacja wydania."
@@ -112,7 +114,7 @@ def _check(folder):
                 f.write(payload)
             Path(f.name).replace(candidate)
         version = re.search(
-            r"(0[1-9]|1[0-2])(20\d\d)\.xlsx$", catalog["filename"] or "", re.I
+            r"(0[1-9]|1[0-2])(20\d\d)\.xlsx$", catalog["filename"] or "", re.IGNORECASE
         )
         catalog.update(
             sha256=digest, release_label="/".join(version.groups()) if version else None
@@ -132,22 +134,7 @@ def _check(folder):
                 for r in db.execute("SELECT name,fingerprint FROM assets")
             }
             _, parsed, _ = prepare(workbook(candidate), refs)
-            diff = {"added": [], "restored": [], "changed": [], "removed": []}
-            for i, q in parsed.items():
-                status = (
-                    "added"
-                    if i not in active
-                    else "restored"
-                    if not active[i]["active"]
-                    else "changed"
-                    if active[i]["rev"] != q["rev"]
-                    else None
-                )
-                if status:
-                    diff[status].append(i)
-            diff["removed"] = [
-                i for i, row in active.items() if row["active"] and i not in parsed
-            ]
+            diff = differences(active, parsed)
         finally:
             db.close()
         archives = [metadata(first[k]) for k in ("part1", "part2")]
@@ -160,8 +147,17 @@ def _check(folder):
                     for k in ("url", "bytes", "etag", "modified")
                 )
             )
+        alternatives = []
+        for kind in ("part1", "part2"):
+            if first[kind] != second[kind]:
+                try:
+                    detail = metadata(second[kind])
+                except (OSError, ValueError) as err:
+                    detail = {"url": second[kind], "error": str(err)}
+                alternatives.append({"page": PAGES[1], "kind": kind, **detail})
         state.update(
             pages=pages,
+            alternative_archives=alternatives,
             catalog=catalog,
             archives=archives,
             diff=diff,
