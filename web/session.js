@@ -19,7 +19,7 @@ import {
   linkSource,
   topicLabel,
 } from "./common.js";
-import { answersBeforeVideoLoads, videoSpeedControl, bindVideoSpeed } from "./media-preference.js";
+import { answersBeforeVideoLoads, videoSpeedControl, bindVideoSpeed, tryStudyAutoplay } from "./media-preference.js";
 import { isQuickFeedback, scheduleQuickAdvance } from "./feedback-mode.js";
 import { createStudyHint } from "./study-hint.js";
 
@@ -357,6 +357,8 @@ export async function session(ctx) {
     const ready = () => {
       if (!stillHere() || mediaFailed) return;
       browserReady = true;
+      if (!exam && m.tagName === "VIDEO" && !submitting && ["loading", "answer"].includes(s.phase))
+        tryStudyAutoplay(m);
       if (s.phase === "loading") emit("ready");
       else if (s.phase === "answer") render(s);
       else $("#answer-area").inert = false;

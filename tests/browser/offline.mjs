@@ -154,6 +154,7 @@ export async function checkOffline(page, { url, db, web, stop, start }) {
     await page.goto(url + "/#/ustawienia");
     await expect(mode).toHaveValue("ready");
     await mode.selectOption("immediate");
+    await page.locator("#video-autoplay").check();
     await page.goto(videoPackUrl);
     await expect(first).toBeEnabled();
     await expect(mode).toHaveCount(0);
@@ -180,6 +181,7 @@ export async function checkOffline(page, { url, db, web, stop, start }) {
     await expect(feedback).toBeVisible();
     const speed = page.locator("#offline-media .speed select");
     const video = page.locator("#offline-media video");
+    await expect(video).toHaveJSProperty("paused", true);
     await expect(speed).toHaveValue("1");
     await speed.selectOption("1.5");
     await expect(video).toHaveJSProperty("playbackRate", 1.5);
@@ -190,6 +192,10 @@ export async function checkOffline(page, { url, db, web, stop, start }) {
     await expect(speed).toHaveValue("2");
     await page.locator("#local-next").click();
     await expect(page.locator("main")).toContainText("Pytanie 2 z");
+    await until(page, () => {
+      const m = document.querySelector("#offline-media video");
+      return m && !m.paused && m.currentTime > .1;
+    });
     await expect(speed).toHaveValue("2");
     await expect(video).toHaveJSProperty("playbackRate", 2);
     await page.locator("#main").focus();
@@ -212,4 +218,5 @@ export async function checkOffline(page, { url, db, web, stop, start }) {
   await clearPack(page);
   await page.goto(url + "/#/ustawienia");
   await mode.selectOption("ready");
+  await page.locator("#video-autoplay").uncheck();
 }
