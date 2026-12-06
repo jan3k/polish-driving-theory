@@ -45,7 +45,12 @@ def article_text(raw):
 
 
 def check_law_sources(db):
-    from redakcja.sources import DOCUMENTS, document_extension
+    from redakcja.sources import (
+        DOCUMENTS,
+        document_extension,
+        visible_digest,
+        matches_visible_snapshot,
+    )
 
     path = editorial.DATA / "law-check.json"
     previous = json.loads(path.read_text()) if path.exists() else {}
@@ -108,6 +113,7 @@ def check_law_sources(db):
                     local.read_bytes()
                 ) == article_text(raw)
                 event["local_sha256"] = hashlib.sha256(local.read_bytes()).hexdigest()
+                event["visible_text_sha256"] = visible_digest(article_text(raw))
             return event
         except (OSError, ValueError, KeyError, subprocess.SubprocessError) as err:
             return {"url": url, "error": str(err)}
@@ -134,6 +140,9 @@ def check_law_sources(db):
                 same_text = event.get(
                     "examined_text_unchanged"
                 ) and expected == event.get("local_sha256")
+                same_text = same_text or matches_visible_snapshot(
+                    url, expected, event.get("visible_text_sha256")
+                )
                 if event["sha256"] != expected and not same_text:
                     stale_reasons[record["id"]] = (
                         "Zmieniono dokument źródłowy. Konieczna ponowna kontrola wskazanej jednostki."

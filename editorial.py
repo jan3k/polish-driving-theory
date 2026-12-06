@@ -151,7 +151,12 @@ def source_snapshot(path, mtime_ns, txt_mtime):
 
 
 def validate_reference(item):
-    from redakcja.sources import DOCUMENTS, document_extension
+    from redakcja.sources import (
+        DOCUMENTS,
+        document_extension,
+        visible_digest,
+        matches_visible_snapshot,
+    )
 
     key = next((k for k, (_, url) in DOCUMENTS.items() if url == item.get("url")), None)
     if not key:
@@ -163,7 +168,11 @@ def validate_reference(item):
     digest, text = source_snapshot(
         path, path.stat().st_mtime_ns, path.with_suffix(".txt").stat().st_mtime_ns
     )
-    if digest != item.get("source_sha256"):
+    expected = item.get("source_sha256")
+    if digest != expected and not (
+        ext == "html"
+        and matches_visible_snapshot(item["url"], expected, visible_digest(text))
+    ):
         raise ValueError(
             "Suma dokumentu źródłowego nie odpowiada sprawdzonemu plikowi."
         )
@@ -195,11 +204,16 @@ def save(db, data, *, allow_human=False):
     if item.get("answer") != row[0]:
         raise ValueError(f"{qid}: rozbieżność z kluczem MI")
     if status in COMPLETE:
-        if status == "human_reviewed" and (
-            not allow_human or item.get("reviewer_type") != "human"
-        ):
+        reviewer_type = item.get("reviewer_type")
+        if reviewer_type not in {"ai", "human"}:
+            raise ValueError("Określ rodzaj recenzenta opracowania.")
+        if reviewer_type == "human" and not allow_human:
             raise ValueError(
-                "Recenzja człowieka wymaga jego uwierzytelnionego potwierdzenia."
+                "Potwierdzenie recenzji ludzkiej wymaga uwierzytelnienia właściciela."
+            )
+        if status == "human_reviewed" and reviewer_type != "human":
+            raise ValueError(
+                "Status recenzji ludzkiej wymaga potwierdzenia przez człowieka."
             )
         required = (
             "summary",
