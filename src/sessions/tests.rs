@@ -1,0 +1,403 @@
+use super::*;
+const START: i64 = 1_796_500_000_000;
+
+fn database() -> Result<Connection> {
+    let db = Connection::open_in_memory()?;
+    db.execute_batch("CREATE TABLE questions(id INTEGER PRIMARY KEY, rev TEXT, text TEXT, options TEXT,
+         answer TEXT, scope TEXT, kind TEXT, points INTEGER, media TEXT, topic TEXT, issue TEXT, active INTEGER);
+         CREATE TABLE assets(name TEXT PRIMARY KEY, path TEXT, status TEXT, bytes INTEGER, fingerprint TEXT, details TEXT);
+         CREATE TABLE asset_versions(name TEXT, fingerprint TEXT, path TEXT);")?;
+    crate::learning::init(&db)?;
+    crate::editorial::init(&db)?;
+    let mut id = 0;
+    for (scope, quotas) in [
+        ("basic", [(3, 10), (2, 6), (1, 4)]),
+        ("special", [(3, 6), (2, 4), (1, 2)]),
+    ] {
+        for (p, n) in quotas {
+            for _ in 0..n + 1 {
+                id += 1;
+                let (kind, options, answer) = if scope == "basic" {
+                    ("TN", json!({"T":"Tak","N":"Nie"}), "T")
+                } else {
+                    ("ABC", json!({"A":"a","B":"b","C":"c"}), "A")
+                };
+                db.execute(
+                    "INSERT INTO questions VALUES(?,'v1','Treść',?,?,?,?,?,'','Temat','',1)",
+                    params![id, options.to_string(), answer, scope, kind, p],
+                )?;
+            }
+        }
+    }
+    db.execute(
+        "UPDATE questions SET topic=CASE WHEN id%3=0 THEN 'Y' ELSE 'X' END",
+        [],
+    )?;
+    Ok(db)
+}
+
+fn create(db: &Connection, c: Value) -> Result<Value> {
+    handle_at(db, "POST", "/api/sessions", &c, START)
+}
+
+fn read(db: &Connection, s: &Value, now: i64) -> Result<Value> {
+    handle_at(
+        db,
+        "GET",
+        &format!("/api/sessions/{}", s["id"].as_str().unwrap()),
+        &json!({}),
+        now,
+    )
+}
+
+fn send(db: &Connection, s: &Value, mut body: Value, now: i64) -> Result<Value> {
+    body["position"] = s["position"].clone();
+    body["round"] = s["round"].clone();
+    handle_at(
+        db,
+        "POST",
+        &format!("/api/sessions/{}/event", s["id"].as_str().unwrap()),
+        &body,
+        now,
+    )
+}
+
+fn event(db: &Connection, s: &Value, action: &str, now: i64) -> Result<Value> {
+    send(db, s, json!({"action":action}), now)
+}
+
+#[test]
+fn exam_has_official_quotas_and_68_point_pass_threshold() -> Result<()> {
+    for target in [67, 68] {
+        let db = database()?;
+        db.execute_batch(
+            "UPDATE questions SET issue='sprzeczność' WHERE id=1;
+                          UPDATE questions SET media='missing.wmv' WHERE id=12;",
+        )?;
+        let mut s = create(&db, json!({"mode":"exam"}))?;
+        let mut lose = 74 - target;
+        let mut counts = HashMap::<(String, i64), usize>::new();
+        for index in 0..32 {
+            let q = s["question"].clone();
+            let basic = index < 20;
+            let scope = if basic { "basic" } else { "special" };
+            let points = q["points"].as_i64().unwrap();
+            assert_eq!(q["scope"], scope);
+            assert_eq!(q["media"], "");
+            assert_eq!(q["issue"], "");
+            *counts.entry((scope.to_owned(), points)).or_default() += 1;
+            assert!(q.get("answer").is_none());
+            assert!(s["feedback"].is_null());
+            s = event(&db, &s, "ready", START)?;
+            if basic {
+                assert_eq!(s["phase"], "read");
+                s = event(&db, &s, "start", START)?;
+            }
+            let choice = if points <= lose {
+                lose -= points;
+                if basic { "N" } else { "C" }
+            } else if basic {
+                "T"
+            } else {
+                "A"
+            };
+            s = send(&db, &s, json!({"action":"select","choice":choice}), START)?;
+            s = event(&db, &s, "submit", START)?;
+        }
+        assert_eq!(counts[&("basic".to_owned(), 3)], 10);
+        assert_eq!(counts[&("basic".to_owned(), 2)], 6);
+        assert_eq!(counts[&("basic".to_owned(), 1)], 4);
+        assert_eq!(counts[&("special".to_owned(), 3)], 6);
+        assert_eq!(counts[&("special".to_owned(), 2)], 4);
+        assert_eq!(counts[&("special".to_owned(), 1)], 2);
+        assert_eq!(s["status"], "finished");
+        assert_eq!(s["result"]["maxScore"], 74);
+        assert_eq!(s["result"]["score"], target);
+        assert_eq!(s["result"]["passed"], target == 68);
+    }
+    Ok(())
+}
+
+#[test]
+fn exam_timeouts_and_media_failures_do_not_grade_undelivered_video() -> Result<()> {
+    let db = database()?;
+    let s = create(&db, json!({"mode":"exam"}))?;
+    let s = event(&db, &s, "ready", START)?;
+    let s = read(&db, &s, START + 35_000)?;
+    assert_eq!(s["phase"], "loading");
+    assert_eq!(s["position"], 2);
+    assert_eq!(dashboard(&db)?["solved"], 0);
+    let done = read(&db, &s, START + 25 * 60_000)?;
+    assert_eq!(done["result"]["items"].as_array().unwrap().len(), 32);
+    assert_eq!(dashboard(&db)?["solved"], 1);
+    assert_eq!(done["result"]["maxScore"], 74);
+    assert_eq!(done["result"]["score"], 0);
+    db.execute("DELETE FROM study_attempt", [])?;
+    db.execute_batch(r#"INSERT INTO assets VALUES ('a b.wmv','video.mp4','ready',10,'v','{"web":{"duration":12}}');
+          INSERT INTO asset_versions VALUES ('a b.wmv','v','video.mp4'); UPDATE questions SET media='a b.wmv';"#)?;
+    for scenario in ["never_started", "stalled", "late_error"] {
+        let mut s = create(&db, json!({"mode":"exam"}))?;
+        assert_eq!(s["question"]["mediaUrl"], "/media/a%20b.wmv?v=v");
+        s = event(&db, &s, "ready", START)?;
+        s = event(&db, &s, "start", START)?;
+        assert_eq!(event(&db, &s, "videoEnded", START)?["phase"], "media");
+        if scenario != "never_started" {
+            s = event(&db, &s, "videoPlaying", START)?;
+        }
+        if scenario == "late_error" {
+            s = event(&db, &s, "videoEnded", START + 12_000)?;
+            assert_eq!(s["phase"], "answer");
+            assert_eq!(s["deadline"], START + 12_000 + 15_000);
+            s = event(&db, &s, "mediaError", START + 45_000)?;
+        } else {
+            s = read(&db, &s, START + 30_000)?;
+        }
+        assert_eq!(s["status"], "technical");
+        assert!(s["result"].is_null() && s["examDeadline"].is_null());
+        assert!(event(&db, &s, "finish", START + 46_000).is_err());
+    }
+    let attempts: i64 = db.query_row("SELECT COUNT(*) FROM study_attempt", [], |r| r.get(0))?;
+    assert_eq!(attempts, 0);
+    Ok(())
+}
+
+#[test]
+fn mastery_repeats_uncertain_and_incorrect_answers_and_preserves_first_round() -> Result<()> {
+    let db = database()?;
+    let mut s = create(&db, json!({"mode":"mastery","ids":[1,2]}))?;
+    for (round, choice, confidence) in [
+        (1, "T", "uncertain"),
+        (1, "N", "sure"),
+        (2, "T", "sure"),
+        (2, "T", "sure"),
+    ] {
+        assert_eq!(s["round"], round);
+        s = event(&db, &s, "ready", START)?;
+        let answered = send(
+            &db,
+            &s,
+            json!({"action":"submit","choice":choice,"confidence":confidence}),
+            START,
+        )?;
+        assert_eq!(answered["phase"], "feedback");
+        s = event(&db, &answered, "next", START)?;
+        assert_eq!(
+            event(&db, &answered, "next", START)?["position"],
+            s["position"]
+        );
+    }
+    assert_eq!(s["result"]["firstRound"], json!({"correct":1,"total":2}));
+    assert_eq!(s["result"]["correct"], 3);
+    assert_eq!(s["result"]["total"], 4);
+    Ok(())
+}
+
+fn request(db: &Connection, method: &str, path: &str, body: Value) -> Result<Value> {
+    let tx = db.unchecked_transaction()?;
+    let result = crate::learning::handle(&tx, method, path, &body, &HashMap::new())?;
+    tx.commit()?;
+    Ok(result)
+}
+fn dashboard(db: &Connection) -> Result<Value> {
+    request(db, "GET", "/api/dashboard", json!({}))
+}
+
+#[test]
+fn sets_are_complete_unique_and_topic_balanced() -> Result<()> {
+    use std::collections::BTreeSet;
+    let db = database()?;
+    let mut c = config(&json!({"order":"ordered","count":"all","topics":["X","Y","X"]}))?;
+    let questions = pool(&db, &c)?;
+    let ids = |qs: &[Value]| -> Vec<i64> { qs.iter().map(|q| q["id"].as_i64().unwrap()).collect() };
+    let ordered = ids(&queue(&c, questions.clone())?);
+    assert_eq!(ordered, (1..=questions.len() as i64).collect::<Vec<_>>());
+    c["order"] = json!("random");
+    let shuffled = ids(&queue(&c, questions.clone())?);
+    assert_eq!(shuffled.len(), ordered.len());
+    assert_eq!(
+        shuffled.into_iter().collect::<BTreeSet<_>>(),
+        ordered.into_iter().collect()
+    );
+    c["order"] = json!("balanced");
+    c["count"] = json!(10);
+    let balanced = queue(&c, questions.clone())?;
+    assert_eq!(balanced.len(), 10);
+    assert_eq!(balanced.iter().filter(|q| q["topic"] == "X").count(), 5);
+    c["count"] = json!(100);
+    assert!(queue(&c, questions.clone()).is_err());
+    let count = request(&db, "POST", "/api/pool", json!({"topics":["Y","Y"]}))?;
+    assert_eq!(count["available"], questions.len() / 3);
+    Ok(())
+}
+
+#[test]
+fn selection_resume_marks_feedback_and_stale_event_retries() -> Result<()> {
+    let db = database()?;
+    let mut s = create(&db, json!({"count":2}))?;
+    assert!(s["question"].get("answer").is_none());
+    assert!(s["feedback"].is_null());
+    request(
+        &db,
+        "POST",
+        "/api/question/1",
+        json!({"note":"Moja uwaga","bookmarked":true}),
+    )?;
+    s = event(&db, &s, "ready", START)?;
+    send(&db, &s, json!({"action":"select","choice":"N"}), START)?;
+    s = read(&db, &s, START)?;
+    assert_eq!(s["selected"], "N");
+    assert_eq!(s["question"]["note"], "Moja uwaga");
+    s = send(
+        &db,
+        &s,
+        json!({"action":"submit","choice":"T","confidence":"guess"}),
+        START,
+    )?;
+    assert_eq!(s["feedback"]["answer"], "T");
+    assert_eq!(s["feedback"]["correct"], true);
+    assert!(s["feedback"]["explanation"].is_object());
+    assert_eq!(
+        send(&db, &s, json!({"action":"submit","choice":"N"}), START)?["feedback"],
+        s["feedback"]
+    );
+    for _ in 0..2 {
+        assert_eq!(event(&db, &s, "next", START)?["position"], 2);
+    }
+    assert_eq!(dashboard(&db)?["guessed"], 1);
+    assert_eq!(
+        request(&db, "POST", "/api/pool", json!({"state":"bookmarked"}))?["available"],
+        1
+    );
+    assert_eq!(
+        db.query_row("SELECT COUNT(*) FROM study_attempt", [], |r| r
+            .get::<_, usize>(0))?,
+        1
+    );
+    Ok(())
+}
+
+#[test]
+fn interrupted_learning_restores_from_legacy_backup_and_can_skip_without_score() -> Result<()> {
+    let db = database()?;
+    db.execute("UPDATE questions SET media='missing.wmv' WHERE id=2", [])?;
+    let earlier = create(&db, json!({"ids":[1]}))?;
+    let mut s = handle_at(
+        &db,
+        "POST",
+        "/api/sessions",
+        &json!({"ids":[1,2]}),
+        START + 1000,
+    )?;
+    s = event(&db, &s, "ready", START + 1000)?;
+    s = send(
+        &db,
+        &s,
+        json!({"action":"submit","choice":"T"}),
+        START + 1000,
+    )?;
+    s = event(&db, &s, "next", START + 1000)?;
+    assert_eq!(s["question"]["mediaReady"], false);
+    assert!(event(&db, &s, "ready", START + 1000).is_err());
+    s = event(&db, &s, "mediaError", START + 1000)?;
+    assert_eq!(s["phase"], "technical");
+    assert!(s["deadline"].is_null());
+    let mut saved = request(&db, "GET", "/api/backup", json!({}))?;
+    for row in saved["tables"]["study_session"].as_array_mut().unwrap() {
+        row.as_object_mut().unwrap().remove("media_started");
+    }
+    db.execute_batch("DELETE FROM study_session; DELETE FROM study_item;")?;
+    request(&db, "POST", "/api/restore", saved)?;
+    let d = dashboard(&db)?;
+    assert_eq!(d["activeSession"]["id"], s["id"]);
+    assert!(
+        d["openSessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["id"] == earlier["id"])
+    );
+    let finished = event(&db, &s, "skip", START + 1001)?;
+    assert_eq!(finished["result"]["total"], 1);
+    assert_eq!(finished["result"]["correct"], 1);
+    let d = dashboard(&db)?;
+    assert_eq!(d["activeSession"]["id"], earlier["id"]);
+    assert_eq!(d["wrong"], 0);
+    Ok(())
+}
+
+#[test]
+fn backups_from_same_millisecond_merge_later_selection() -> Result<()> {
+    let db = database()?;
+    let mut s = create(&db, json!({"ids":[1]}))?;
+    s = event(&db, &s, "ready", START)?;
+    let before = request(&db, "GET", "/api/backup", json!({}))?;
+    send(&db, &s, json!({"action":"select","choice":"N"}), START)?;
+    let after = request(&db, "GET", "/api/backup", json!({}))?;
+    let updated = |backup: &Value| {
+        backup["tables"]["study_session"][0]["updated"]
+            .as_i64()
+            .unwrap()
+    };
+    assert!(updated(&after) > updated(&before));
+    db.execute_batch("DELETE FROM study_item; DELETE FROM study_session;")?;
+    request(&db, "POST", "/api/restore", before)?;
+    request(&db, "POST", "/api/restore", after)?;
+    assert_eq!(read(&db, &s, START)?["selected"], "N");
+    Ok(())
+}
+
+#[test]
+fn mastery_counts_distinct_days_and_retains_historical_question_after_revision() -> Result<()> {
+    let db = database()?;
+    const DAY: i64 = 86_400_000;
+    // Keep the last answer at least seven days before the dashboard's real clock.
+    let first = now_ms() - 12 * DAY;
+    let mut old = Value::Null;
+    for (offset, mastered) in [(0, 0), (0, 0), (1, 0), (2, 1)] {
+        let clock = first + offset * DAY;
+        let s = handle_at(&db, "POST", "/api/sessions", &json!({"ids":[1]}), clock)?;
+        let s = event(&db, &s, "ready", clock)?;
+        old = send(
+            &db,
+            &s,
+            json!({"action":"submit","choice":"T","confidence":"sure"}),
+            clock,
+        )?;
+        assert_eq!(dashboard(&db)?["mastered"], mastered);
+    }
+    assert_eq!(dashboard(&db)?["due"], 1);
+    db.execute("UPDATE questions SET rev='nowa', answer='N' WHERE id=1", [])?;
+    let d = dashboard(&db)?;
+    assert_eq!(d["changed"], 1);
+    assert_eq!(d["solved"], 0);
+    assert_eq!(read(&db, &old, now_ms())?["feedback"]["answer"], "T");
+    Ok(())
+}
+
+#[test]
+fn progress_import_merges_attempts_preserves_newer_cursor_and_rejects_bad_scores() -> Result<()> {
+    let db = database()?;
+    let s = create(&db, json!({"ids":[1,2]}))?;
+    let s = event(&db, &s, "ready", START)?;
+    let s = send(&db, &s, json!({"action":"submit","choice":"T"}), START)?;
+    request(
+        &db,
+        "POST",
+        "/api/question/1",
+        json!({"bookmarked":true,"note":"A"}),
+    )?;
+    let backup = request(&db, "GET", "/api/backup", json!({}))?;
+    event(&db, &s, "next", START + 1000)?;
+    request(&db, "POST", "/api/restore", backup.clone())?;
+    assert_eq!(read(&db, &s, START + 1000)?["position"], 2);
+    db.execute("DELETE FROM study_attempt", [])?;
+    request(&db, "POST", "/api/restore", backup.clone())?;
+    let d = dashboard(&db)?;
+    assert_eq!(d["solved"], 1);
+    assert_eq!(d["bookmarked"], 1);
+    let mut invalid = backup;
+    invalid["tables"]["study_attempt"][0]["correct"] = json!(20);
+    assert!(request(&db, "POST", "/api/restore", invalid).is_err());
+    assert_eq!(dashboard(&db)?["solved"], 1);
+    Ok(())
+}
