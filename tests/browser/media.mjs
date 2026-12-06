@@ -89,8 +89,14 @@ export async function checkVideoTiming(browser, { url, db }, videoCase) {
           await until(page, () => document.querySelector("#question-media")?.readyState >= 2);
           assert.ok(await video.evaluate(m => m.paused && !m.ended));
         }
-        await page.locator('[data-choice="' + videoCase.answer + '"]').click({ timeout: 5000 });
-        await page.locator("#submit-choice").click();
+        const answer = page.locator('[data-choice="' + videoCase.answer + '"]');
+        await expect(answer).toBeEnabled();
+        if (timing === "immediate" && ["T", "N"].includes(videoCase.answer)) {
+          await page.keyboard.press(videoCase.answer === "T" ? "y" : "n");
+        } else {
+          await answer.click();
+          await page.locator("#submit-choice").click();
+        }
         const feedback = page.getByRole("heading", { name: "Poprawna odpowiedź" });
         await expect(feedback).toBeVisible();
         await expect(mode).toHaveCount(0);
@@ -191,10 +197,8 @@ export async function checkExamVideo(page, { url, db }) {
   await expect(page.locator(".feedback")).toHaveCount(0);
   await expect(page.locator("#feedback-mode, .answer.correct")).toHaveCount(0);
   await page.keyboard.press("y");
-  await expect(page.locator('[data-choice="T"]')).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(".session-progress")).toContainText("Pytanie 1 z 32");
-  await page.locator("#submit-choice").click();
   await expect(page.locator(".session-progress")).toContainText("Pytanie 2 z 32");
+  assert.equal(db.prepare("SELECT selected FROM study_item WHERE sid=? AND round=1 AND pos=1 AND submitted IS NOT NULL").get(session.id).selected, "T");
   await expect(page.locator("#feedback-mode, .feedback, .answer.correct")).toHaveCount(0);
   await page.locator("#start-material").click();
   await expectSpeed(page, 2);

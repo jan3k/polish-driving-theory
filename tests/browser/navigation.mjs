@@ -165,17 +165,18 @@ export async function checkAnswerKeys(page, { url, db }) {
       await expect(submit).toBeDisabled();
       continue;
     }
-    await page.keyboard.press("y");
-    await expect(yes).toHaveAttribute("aria-pressed", "true");
     await page.keyboard.press("Alt+n");
-    await expect(no).toHaveAttribute("aria-pressed", "false");
-    await page.keyboard.press("n");
-    await expect(no).toHaveAttribute("aria-pressed", "true");
+    await page.locator("#main").dispatchEvent("keydown", { key: "n", repeat: true });
+    await yes.click();
+    await expect(yes).toHaveAttribute("aria-pressed", "true");
+    await expect(submit).toBeEnabled();
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM study_attempt WHERE sid=?").get(session.id).n, 0);
-    await submit.click();
+    await page.keyboard.press("n");
     await expect(page.locator(".feedback")).toBeVisible();
+    await expect(no).toHaveAttribute("aria-pressed", "true");
     await page.keyboard.press("y");
     await expect(no).toHaveAttribute("aria-pressed", "true");
-    assert.equal(db.prepare("SELECT choice FROM study_attempt WHERE sid=?").get(session.id).choice, "N");
+    const saved = db.prepare("SELECT choice FROM study_attempt WHERE sid=?").all(session.id);
+    assert.deepEqual(saved.map(attempt => attempt.choice), ["N"]);
   }
 }
