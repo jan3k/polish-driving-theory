@@ -18,4 +18,4 @@ docker compose up -d
 
 Otwórz [Prawko B na localhost](http://localhost:8765). Katalog `./data` przechowuje bazę, multimedia i Twój postęp. Do kolejnych uruchomień wystarczy `docker compose up -d`.
 
-[Dostęp z telefonu, kopie i testy](docs/utrzymanie.md) · [Import katalogu](importer/README.md) · [Reguły nauki i egzaminu](learning-api.md)
+Na telefonie w tej samej sieci Wi-Fi użyj adresu komputera. W sekcji `ports` pliku `compose.yaml` zastąp `127.0.0.1` adresem Wi-Fi komputera, ustaw `PRAWKO_ORIGIN=http://ADRES_WIFI:8765` w `.env` i ponownie uruchom `docker compose up -d`.
