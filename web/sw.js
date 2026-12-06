@@ -1,12 +1,14 @@
-const shell = "prawko-shell-2026-12-06.8";
+const shell = "prawko-shell-2026-12-06.9";
 const files = [
   "/",
   "/index.html",
   "/style.css",
+  "/motion.css",
   "/theme.js",
   "/app.js",
   "/common.js",
   "/session.js",
+  "/media-preference.js",
   "/views.js",
   "/settings.js",
   "/editor.js",
@@ -16,6 +18,7 @@ const files = [
   "/icon-512.png",
   "/hero.webp",
   "/fonts/dm-sans.ttf",
+  "/fonts/instrument-serif.ttf",
 ];
 self.addEventListener("install", (e) =>
   e.waitUntil(

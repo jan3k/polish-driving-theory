@@ -93,10 +93,16 @@ themeButton.onclick = () => window.prawkoTheme.set(
 );
 let serial = 0,
   cleanup = [];
+let currentView, entryAnimation;
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+reducedMotion.addEventListener("change", () => {
+  if (reducedMotion.matches) entryAnimation?.cancel();
+});
 async function route() {
   const id = ++serial;
   for (const fn of cleanup) fn();
-  cleanup = [];
+  const disposers = (cleanup = []);
+  entryAnimation?.cancel();
   setMenu(false);
   const url = new URL(
     location.hash.startsWith("#/") ? location.hash.slice(1) : "/",
@@ -116,15 +122,21 @@ async function route() {
   document.querySelector("#breadcrumb").innerHTML =
     `<span class="crumb-root">Prawko B</span><span class="crumb-divider">/</span>${esc(title)}`;
   main.setAttribute("aria-busy", "true");
-  main.innerHTML =
-    '<div class="loading" role="status"><span></span>Wczytywanie…</div>';
+  // Keep the previous frame until the next view arrives on a fast connection.
+  const previous = main.firstElementChild;
+  for (const child of main.children) child.inert = true;
+  const loading = setTimeout(() => {
+    if (id === serial && main.firstElementChild === previous) {
+      main.innerHTML = '<div class="loading" role="status"><span></span>Wczytywanie…</div>';
+    }
+  }, 220);
   window.scrollTo(0, 0);
   main.focus({ preventScroll: true });
   const ctx = {
     id: decodeURIComponent(part || ""),
     params: url.searchParams,
     alive: () => id === serial,
-    cleanup: (fn) => cleanup.push(fn),
+    cleanup: (fn) => id === serial ? disposers.push(fn) : fn(),
   };
   try {
     if (!r) throw Error("Pod tą ścieżką nie ma widoku.");
@@ -147,7 +159,18 @@ async function route() {
       '<button class="button secondary block" id="retry-view">Spróbuj ponownie</button>';
     document.querySelector("#retry-view").onclick = route;
   } finally {
-    if (ctx.alive()) main.removeAttribute("aria-busy");
+    clearTimeout(loading);
+    if (ctx.alive()) {
+      main.removeAttribute("aria-busy");
+      const view = url.pathname;
+      if (currentView && currentView !== view && !reducedMotion.matches) {
+        entryAnimation = main.animate(
+          [{ opacity: 0.94, translate: "0 5px" }, { opacity: 1, translate: "0 0" }],
+          { duration: 180, easing: "cubic-bezier(.2,.7,.25,1)" },
+        );
+      }
+      currentView = view;
+    }
   }
 }
 window.addEventListener("hashchange", route);
