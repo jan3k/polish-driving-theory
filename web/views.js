@@ -1,96 +1,405 @@
-import {icon,esc,fmt,pct,date,main,$,$$,heading,empty,notice,api,tell,action,busy,start,progress,topicLabel} from './common.js';
-import {preparePack} from './offline.js';
-const stateNames={new:'Nowe',wrong:'Błędne',uncertain:'Niepewne',guessed:'Zgadnięte',bookmarked:'Zapisane',due:'Do powtórki',review:'Oznaczone do nauki',changed:'Zmienione'};
-const choices=(items,selected)=>items.map(([v,label])=>`<option value="${esc(v)}"${String(v)===String(selected)?' selected':''}>${esc(label)}</option>`).join('');
-const tile=(glyph,color='')=>`<span class="icon-tile ${color}">${icon(glyph,23)}</span>`;
-function tryStart(el,config){action(el,'click',busy(el,()=>start(config)))}
-const shortTopic=t=>`<div class="topic-line"><div><strong>${esc(topicLabel(t.name))}</strong><span>${fmt(t.solved)} / ${fmt(t.total)}</span></div>${progress(t.solved,t.total)}</div>`;
-const modeCard=(url,glyph,color,title,desc)=>`<a href="${url}" class="mode-card">${tile(glyph,color)}<div><h3>${title}</h3><span>${desc}</span></div>${icon('chevron',17)}</a>`;
-export async function dashboard(ctx){
- const d=await api('dashboard');if(!ctx.alive())return;
- const active=d.activeSession;const goal=Number(d.dailyGoal)||0;
- const sub=active?`Pytanie ${fmt(active.position)} z ${fmt(active.total)}`:`${fmt(d.total)} pytań w katalogu kategorii B`;
- main.innerHTML=heading('Twój pulpit','',`<span class="today">${icon('calendar',16)} ${esc(new Date().toLocaleDateString('pl-PL',{weekday:'long',day:'numeric',month:'long'}))}</span>`)+
- `<div class="dashboard-lead"><section class="hero"><div class="hero-content"><span class="hero-caption">${icon('wheel',17)} ${active?'Otwarta sesja':'Kategoria B'}</span><h2>${active?'Wróć do nauki':'Trening teorii'}</h2><p>${esc(sub)}</p><button class="button accent" id="hero-start">${active?'Kontynuuj sesję':'Rozpocznij naukę'} ${icon('arrow',18)}</button></div></section>
- <section class="panel progress-card"><div class="panel-title"><span class="mini-icon">${icon('chart',18)}</span><h2>Postęp w bazie</h2></div>
- <div class="progress-number">${pct(d.solved,d.total)}<span>%</span></div>${progress(d.solved,d.total)}<p><b>${fmt(d.solved)}</b> z ${fmt(d.total)} pytań rozwiązanych</p><a class="text-link" href="#/statystyki">Twoje statystyki ${icon('arrow',16)}</a></section></div>
- <div class="section-title"><h2>Tryby nauki</h2><a href="#/kreator">Własny zestaw ${icon('arrow',16)}</a></div>
- <div class="mode-grid">${modeCard('#/tematy','layers','sage','Tematy','Nauka działami')}${modeCard('#/powtorki','repeat','sand','Powtórki',`${fmt(d.due)} na dziś`)}${modeCard('#/egzamin','wheel','blue','Egzamin próbny','32 pytania · 25 min')}</div>
- <div class="lower-grid"><section class="panel"><div class="section-title tight"><h2>Tematy w nauce</h2><a href="#/tematy">Zobacz wszystkie ${icon('arrow',16)}</a></div>
- ${(d.topics||[]).length?d.topics.slice().sort((a,b)=>b.solved-a.solved||b.total-a.total).slice(0,3).map(shortTopic).join(''):'<p class="muted-text">Brak pytań przypisanych do tematów.</p>'}</section>
- <section class="panel"><div class="section-title tight"><h2>Plan nauki</h2>${icon('calendar',18)}</div>
- <div class="kv"><span>Nowe pytania</span><strong>${fmt(d.new)}</strong></div><div class="kv"><span>Do powtórki</span><strong>${fmt(d.due)}</strong></div><div class="kv"><span>${goal?'Dzienny cel':'Termin egzaminu'}</span><strong>${goal?`${fmt(goal)} pytań`:d.examDate?esc(date(d.examDate)):'Nieustalony'}</strong></div><a class="text-link" href="#/ustawienia">Ustaw datę egzaminu ${icon('arrow',16)}</a></section></div>`;
- const btn=$('#hero-start');if(active)action(btn,'click',()=>location.hash='/sesja/'+encodeURIComponent(active.id));else tryStart(btn,{mode:'study',order:'ordered',count:'all'});
+import {
+  icon,
+  esc,
+  fmt,
+  pct,
+  date,
+  main,
+  $,
+  $$,
+  heading,
+  empty,
+  notice,
+  api,
+  tell,
+  action,
+  busy,
+  start,
+  progress,
+  topicLabel,
+} from "./common.js";
+import { preparePack } from "./offline.js";
+const stateNames = {
+  new: "Nowe",
+  wrong: "Błędne",
+  uncertain: "Niepewne",
+  guessed: "Zgadnięte",
+  bookmarked: "Zapisane",
+  due: "Do powtórki",
+  review: "Oznaczone do nauki",
+  changed: "Zmienione",
+};
+const choices = (items, selected) =>
+  items
+    .map(
+      ([v, label]) =>
+        `<option value="${esc(v)}"${String(v) === String(selected) ? " selected" : ""}>${esc(label)}</option>`,
+    )
+    .join("");
+const tile = (glyph, color = "") =>
+  `<span class="icon-tile ${color}">${icon(glyph, 23)}</span>`;
+function tryStart(el, config) {
+  action(
+    el,
+    "click",
+    busy(el, () => start(config)),
+  );
 }
-export async function topics(ctx){
- const {topics}=await api('topics');if(!ctx.alive())return;
- main.innerHTML=heading('Tematy','Wybierz dział, aby uczyć się po kolei lub wracać do pytań sprawiających trudność.')+`<div class="topic-grid">${topics.map((t,i)=>`<section class="panel topic-card">${tile(['map','car','flag','book','wheel'][i%5],['sage','sand','blue'][i%3])}<h2>${esc(topicLabel(t.name))}</h2><p>${fmt(t.total)} pytań · rozwiązane ${fmt(t.solved)}</p>${progress(t.solved,t.total)}<div class="actions"><button class="button secondary" data-topic="${i}">Ucz się</button><button class="link-button" data-mastery="${i}">Zalicz dział</button></div></section>`).join('')}</div>`; 
- $$('[data-topic]').forEach(el=>tryStart(el,{topics:[topics[Number(el.dataset.topic)].name],count:'all',order:'ordered'}));
- $$('[data-mastery]').forEach(el=>tryStart(el,{mode:'mastery',topics:[topics[Number(el.dataset.mastery)].name],count:'all'}));
+const shortTopic = (t) =>
+  `<div class="topic-line"><div><strong>${esc(topicLabel(t.name))}</strong><span>${fmt(t.solved)} / ${fmt(t.total)}</span></div>${progress(t.solved, t.total)}</div>`;
+const modeCard = (url, glyph, color, title, desc) =>
+  `<a href="${url}" class="mode-card">${tile(glyph, color)}<div><h3>${title}</h3><span>${desc}</span></div>${icon("chevron", 17)}</a>`;
+export async function dashboard(ctx) {
+  const d = await api("dashboard");
+  if (!ctx.alive()) return;
+  const active = d.activeSession;
+  const goal = Number(d.dailyGoal) || 0;
+  const sub = active
+    ? `Pytanie ${fmt(active.position)} z ${fmt(active.total)}`
+    : `${fmt(d.total)} pytań w katalogu kategorii B`;
+  main.innerHTML =
+    heading(
+      "Twój pulpit",
+      "",
+      `<span class="today">${icon("calendar", 16)} ${esc(new Date().toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" }))}</span>`,
+    ) +
+    `<div class="dashboard-lead"><section class="hero"><div class="hero-content"><span class="hero-caption">${icon("wheel", 17)} ${active ? "Otwarta sesja" : "Kategoria B"}</span><h2>${active ? "Wróć do nauki" : "Trening teorii"}</h2><p>${esc(sub)}</p><button class="button accent" id="hero-start">${active ? "Kontynuuj sesję" : "Rozpocznij naukę"} ${icon("arrow", 18)}</button></div></section>
+ <section class="panel progress-card"><div class="panel-title"><span class="mini-icon">${icon("chart", 18)}</span><h2>Postęp w bazie</h2></div>
+ <div class="progress-number">${pct(d.solved, d.total)}<span>%</span></div>${progress(d.solved, d.total)}<p><b>${fmt(d.solved)}</b> z ${fmt(d.total)} pytań rozwiązanych</p><a class="text-link" href="#/statystyki">Twoje statystyki ${icon("arrow", 16)}</a></section></div>
+ <div class="section-title"><h2>Tryby nauki</h2><a href="#/kreator">Własny zestaw ${icon("arrow", 16)}</a></div>
+ <div class="mode-grid">${modeCard("#/tematy", "layers", "sage", "Tematy", "Nauka działami")}${modeCard("#/powtorki", "repeat", "sand", "Powtórki", `${fmt(d.due)} na dziś`)}${modeCard("#/egzamin", "wheel", "blue", "Egzamin próbny", "32 pytania · 25 min")}</div>
+ <div class="lower-grid"><section class="panel"><div class="section-title tight"><h2>Tematy w nauce</h2><a href="#/tematy">Zobacz wszystkie ${icon("arrow", 16)}</a></div>
+ ${
+   (d.topics || []).length
+     ? d.topics
+         .slice()
+         .sort((a, b) => b.solved - a.solved || b.total - a.total)
+         .slice(0, 3)
+         .map(shortTopic)
+         .join("")
+     : '<p class="muted-text">Brak pytań przypisanych do tematów.</p>'
+ }</section>
+ <section class="panel"><div class="section-title tight"><h2>Plan nauki</h2>${icon("calendar", 18)}</div>
+ <div class="kv"><span>Nowe pytania</span><strong>${fmt(d.new)}</strong></div><div class="kv"><span>Do powtórki</span><strong>${fmt(d.due)}</strong></div><div class="kv"><span>${goal ? "Dzienny cel" : "Termin egzaminu"}</span><strong>${goal ? `${fmt(goal)} pytań` : d.examDate ? esc(date(d.examDate)) : "Nieustalony"}</strong></div><a class="text-link" href="#/ustawienia">Ustaw datę egzaminu ${icon("arrow", 16)}</a></section></div>`;
+  const weak = (d.topics || [])
+    .filter((t) => t.attempts > t.correct)
+    .sort((a, b) => a.correct / a.attempts - b.correct / b.attempts)
+    .slice(0, 3);
+  const recent = d.exams?.[0];
+  if (weak.length || recent || d.added || d.changedSinceStudy)
+    main.insertAdjacentHTML(
+      "beforeend",
+      `<section class="panel block"><div class="section-title tight"><h2>Po ostatniej nauce</h2><a href="#/statystyki">Statystyki ${icon("arrow", 16)}</a></div>
+ ${weak.length ? `<p>Tematy do powtórzenia: ${weak.map((t) => esc(topicLabel(t.name))).join(", ")}.</p><div class="kv"><span>Błędy mimo dużej pewności</span><strong>${fmt(d.highConfidenceErrors)}</strong></div>` : ""}
+ ${recent ? `<a class="history-row" href="#/sesja/${encodeURIComponent(recent.id)}"><span>Ostatni egzamin · ${esc(date(recent.finishedAt))}</span><b>${fmt(recent.score)} / 74</b></a>` : ""}
+ ${d.added || d.changedSinceStudy ? `<div class="kv"><span>Zmiany od ostatniej nauki</span><b>Dodane: ${fmt(d.added)} · zmienione: ${fmt(d.changedSinceStudy)}</b></div>` : ""}</section>`,
+    );
+  const older = (d.openSessions || []).filter((s) => s.id !== active?.id);
+  if (older.length)
+    main.insertAdjacentHTML(
+      "beforeend",
+      `<details class="panel block"><summary>Pozostałe rozpoczęte sesje (${fmt(older.length)})</summary>${older.map((s) => `<a class="history-row" href="#/sesja/${encodeURIComponent(s.id)}"><span>${s.mode === "exam" ? "Egzamin próbny" : s.mode === "mastery" ? "Zaliczenie działu" : "Nauka"}</span><b>Pytanie ${fmt(s.position)} z ${fmt(s.total)}</b>${icon("chevron", 16)}</a>`).join("")}</details>`,
+    );
+  const btn = $("#hero-start");
+  if (active)
+    action(
+      btn,
+      "click",
+      () => (location.hash = "/sesja/" + encodeURIComponent(active.id)),
+    );
+  else tryStart(btn, { mode: "study", order: "ordered", count: "all" });
 }
-export async function reviews(ctx){
- const d=await api('dashboard');if(!ctx.alive())return;
- main.innerHTML=heading('Powtórki','Wybierz pytania na podstawie swoich wcześniejszych odpowiedzi.')+`<div class="topic-grid">${['due','wrong','uncertain','guessed','bookmarked','new','changed','review'].map((key,i)=>`<section class="panel">${tile(i===4?'bookmark':'repeat',i%2?'sand':'sage')}<h2>${stateNames[key]}</h2><p>${key==='review'?'Pytania oznaczone ręcznie':`${fmt(d[key])} pytań`}</p><a class="button secondary" href="#/kreator?state=${key}">Przygotuj zestaw ${icon('arrow',16)}</a></section>`).join('')}</div>`;
+export async function topics(ctx) {
+  const { topics } = await api("topics");
+  if (!ctx.alive()) return;
+  main.innerHTML =
+    heading(
+      "Tematy",
+      "Wybierz dział, aby uczyć się po kolei lub wracać do pytań sprawiających trudność.",
+    ) +
+    `<div class="topic-grid">${topics.map((t, i) => `<section class="panel topic-card">${tile(["map", "car", "flag", "book", "wheel"][i % 5], ["sage", "sand", "blue"][i % 3])}<h2>${esc(topicLabel(t.name))}</h2><p>${fmt(t.total)} pytań · rozwiązane ${fmt(t.solved)}</p>${progress(t.solved, t.total)}<div class="actions"><button class="button secondary" data-topic="${i}">Ucz się</button><button class="link-button" data-mastery="${i}">Zalicz dział</button></div></section>`).join("")}</div>`;
+  $$("[data-topic]").forEach((el) =>
+    tryStart(el, {
+      topics: [topics[Number(el.dataset.topic)].name],
+      count: "all",
+      order: "ordered",
+    }),
+  );
+  $$("[data-mastery]").forEach((el) =>
+    tryStart(el, {
+      mode: "mastery",
+      topics: [topics[Number(el.dataset.mastery)].name],
+      count: "all",
+    }),
+  );
 }
-export async function builder(ctx){
- const [{topics},{items:presets}]=await Promise.all([api('topics'),api('presets')]);if(!ctx.alive())return;
- let config={count:20,order:'random',state:ctx.params.get('state')||'',topics:[]},version=0;
- function draw(){
-  main.innerHTML=heading('Kreator zestawu','Dobierz pytania i kolejność do swojej sesji.')+`<div class="builder-grid"><form class="panel form-stack" id="filters"><h2>Zakres zestawu</h2>
-  <details class="topic-select"><summary>Tematy <b>${config.topics?.length?fmt(config.topics.length):'Wszystkie'}</b></summary><p class="hint">Bez zaznaczenia zestaw obejmuje wszystkie tematy kategorii B.</p>${topics.map(t=>`<label class="tick"><input type="checkbox" name="topics" value="${esc(t.name)}"${config.topics?.includes(t.name)?' checked':''}> ${esc(topicLabel(t.name))} <small>${fmt(t.total)}</small></label>`).join('')}</details>
+export async function reviews(ctx) {
+  const d = await api("dashboard");
+  if (!ctx.alive()) return;
+  main.innerHTML =
+    heading(
+      "Powtórki",
+      "Wybierz pytania na podstawie swoich wcześniejszych odpowiedzi.",
+    ) +
+    `<div class="topic-grid">${["due", "wrong", "uncertain", "guessed", "bookmarked", "new", "changed", "review"].map((key, i) => `<section class="panel">${tile(i === 4 ? "bookmark" : "repeat", i % 2 ? "sand" : "sage")}<h2>${stateNames[key]}</h2><p>${key === "review" ? "Pytania oznaczone ręcznie" : `${fmt(d[key])} pytań`}</p><a class="button secondary" href="#/kreator?state=${key}">Przygotuj zestaw ${icon("arrow", 16)}</a></section>`).join("")}</div>`;
+}
+export async function builder(ctx) {
+  const [{ topics }, { items: presets }] = await Promise.all([
+    api("topics"),
+    api("presets"),
+  ]);
+  if (!ctx.alive()) return;
+  let config = {
+      count: 20,
+      order: "random",
+      state: ctx.params.get("state") || "",
+      topics: [],
+    },
+    version = 0,
+    available = 0;
+  function draw() {
+    main.innerHTML =
+      heading(
+        "Kreator zestawu",
+        "Dobierz pytania i kolejność do swojej sesji.",
+      ) +
+      `<div class="builder-grid"><form class="panel form-stack" id="filters"><h2>Zakres zestawu</h2>
+  <details class="topic-select"><summary>Tematy <b>${config.topics?.length ? fmt(config.topics.length) : "Wszystkie"}</b></summary><p class="hint">Bez zaznaczenia zestaw obejmuje wszystkie tematy kategorii B.</p>${topics.map((t) => `<label class="tick"><input type="checkbox" name="topics" value="${esc(t.name)}"${config.topics?.includes(t.name) ? " checked" : ""}> ${esc(topicLabel(t.name))} <small>${fmt(t.total)}</small></label>`).join("")}</details>
   <div class="field-grid">${[
-    ['count','Liczba pytań',[[10,'10'],[20,'20'],[32,'32'],[50,'50'],[100,'100'],['all','Wszystkie']]],
-    ['order','Kolejność',[['ordered','Po kolei'],['random','Losowo bez powtórzeń'],['balanced','Równomiernie między tematami']]],
-    ['kind','Format',[['','Dowolny'],['TN','Tak / Nie'],['ABC','A / B / C']]],
-    ['points','Punkty',[['','Wszystkie'],[1,'1 punkt'],[2,'2 punkty'],[3,'3 punkty']]],
-    ['media','Materiał',[['','Dowolny'],['video','Film'],['image','Zdjęcie'],['none','Bez medium']]],
-    ['state','Stan nauki',[['','Wszystkie'],...Object.entries(stateNames)]]
-  ].map(([name,label,opts])=>`<label>${label}<select name="${name}">${choices(opts,config[name]??'')}</select></label>`).join('')}</div>
-  <label class="tick"><input type="checkbox" name="timed"${config.timed?' checked':''}> Limit czasu na pytanie</label></form>
-  <div class="form-stack"><section class="panel count-panel"><h2>Dostępne pytania</h2><div class="progress-number" id="available">…</div><p id="pool-message" role="status">Sprawdzanie puli…</p><button class="button primary wide" id="launch" disabled>Rozpocznij zestaw ${icon('arrow',18)}</button><button class="button secondary wide" id="prepare">${icon('download',16)} Przygotuj offline</button><div id="pack-preview"></div></section>
+    [
+      "count",
+      "Liczba pytań",
+      [
+        [10, "10"],
+        [20, "20"],
+        [32, "32"],
+        [50, "50"],
+        [100, "100"],
+        ["all", "Wszystkie"],
+      ],
+    ],
+    [
+      "order",
+      "Kolejność",
+      [
+        ["ordered", "Po kolei"],
+        ["random", "Losowo bez powtórzeń"],
+        ["balanced", "Równomiernie między tematami"],
+      ],
+    ],
+    [
+      "kind",
+      "Format",
+      [
+        ["", "Dowolny"],
+        ["TN", "Tak / Nie"],
+        ["ABC", "A / B / C"],
+      ],
+    ],
+    [
+      "points",
+      "Punkty",
+      [
+        ["", "Wszystkie"],
+        [1, "1 punkt"],
+        [2, "2 punkty"],
+        [3, "3 punkty"],
+      ],
+    ],
+    [
+      "media",
+      "Materiał",
+      [
+        ["", "Dowolny"],
+        ["video", "Film"],
+        ["image", "Zdjęcie"],
+        ["none", "Bez medium"],
+      ],
+    ],
+    ["state", "Stan nauki", [["", "Wszystkie"], ...Object.entries(stateNames)]],
+  ]
+    .map(
+      ([name, label, opts]) =>
+        `<label>${label}<select name="${name}">${choices(opts, config[name] ?? "")}</select></label>`,
+    )
+    .join("")}</div>
+  <label class="tick"><input type="checkbox" name="timed"${config.timed ? " checked" : ""}> Limit czasu na pytanie</label></form>
+  <div class="form-stack"><section class="panel count-panel"><h2>Dostępne pytania</h2><div class="progress-number" id="available">…</div><p id="pool-message" role="status">Sprawdzanie puli…</p><button class="button primary wide" id="launch" disabled>Rozpocznij zestaw ${icon("arrow", 18)}</button><button class="button secondary wide" id="prepare">${icon("download", 16)} Przygotuj offline</button><div id="pack-preview"></div></section>
   <details class="panel"><summary>Zapisane konfiguracje</summary><form id="preset" class="form-stack"><label>Nazwa zestawu<input required maxlength="80" name="name"></label><button class="button secondary">Zapisz konfigurację</button></form>
-  ${presets.map((p,i)=>`<div class="kv"><button class="link-button" data-load="${i}">${esc(p.name)}</button><button class="icon-button" data-remove="${i}" aria-label="Usuń ${esc(p.name)}">${icon('x',15)}</button></div>`).join('')}</details></div></div>`;
-  const get=()=>{const f=new FormData($('#filters'));const x=Object.fromEntries(f);x.topics=f.getAll('topics');x.timed=f.has('timed');for(const k of ['kind','points','media','state'])if(!x[k])delete x[k];if(x.points)x.points=Number(x.points);if(x.count!=='all')x.count=Number(x.count);return x};
-  async function pool(){
-   config=get();const v=++version;$('#launch').disabled=true;$('#prepare').disabled=true;$('#pack-preview').replaceChildren();const data=await api('pool',config);if(v!==version||!ctx.alive())return;
-   const n=config.count==='all'?data.available:Math.min(data.available,config.count);
-   $('#available').textContent=fmt(data.available);$('#pool-message').textContent=n?`Zestaw obejmie ${fmt(n)} pytań${config.count!=='all'&&n<config.count?' (całą dostępną pulę)':''}.`:'Zmień filtry, aby uzyskać pytania.';$('#launch').disabled=!n;$('#prepare').disabled=!n||!('serviceWorker'in navigator);
+  ${presets.map((p, i) => `<div class="kv"><button class="link-button" data-load="${i}">${esc(p.name)}</button><button class="icon-button" data-remove="${i}" aria-label="Usuń ${esc(p.name)}">${icon("x", 15)}</button></div>`).join("")}</details></div></div>`;
+    const get = () => {
+      const f = new FormData($("#filters"));
+      const x = Object.fromEntries(f);
+      x.topics = f.getAll("topics");
+      x.timed = f.has("timed");
+      for (const k of ["kind", "points", "media", "state"])
+        if (!x[k]) delete x[k];
+      if (x.points) x.points = Number(x.points);
+      if (x.count !== "all") x.count = Number(x.count);
+      return x;
+    };
+    async function pool() {
+      config = get();
+      const v = ++version;
+      $("#launch").disabled = true;
+      $("#prepare").disabled = true;
+      $("#pack-preview").replaceChildren();
+      const data = await api("pool", config);
+      if (v !== version || !ctx.alive()) return;
+      available = data.available;
+      const n =
+        config.count === "all" ? available : Math.min(available, config.count);
+      $("#available").textContent = fmt(data.available);
+      $("#pool-message").textContent = n
+        ? `Zestaw obejmie ${fmt(n)} pytań${config.count !== "all" && n < config.count ? " (całą dostępną pulę)" : ""}.`
+        : "Zmień filtry, aby uzyskać pytania.";
+      $("#launch").disabled = !n;
+      $("#prepare").disabled = !n || !("serviceWorker" in navigator);
+    }
+    const effective = () => {
+      const c = get();
+      if (c.count !== "all" && c.count > available) c.count = "all";
+      return c;
+    };
+    action($("#filters"), "change", pool);
+    action(
+      $("#launch"),
+      "click",
+      busy($("#launch"), () => start(effective())),
+    );
+    action(
+      $("#prepare"),
+      "click",
+      busy($("#prepare"), () => preparePack(effective(), $("#pack-preview"))),
+    );
+    action($("#preset"), "submit", async (e) => {
+      e.preventDefault();
+      const name = new FormData(e.target).get("name").trim();
+      if (!name) return;
+      const value = get();
+      const { id } = await api("presets", { name, config: value });
+      presets.push({ id, name, config: value });
+      tell("Zapisano zestaw.");
+      config = value;
+      draw();
+    });
+    $$("[data-load]").forEach((el) =>
+      action(el, "click", () => {
+        config = { ...presets[+el.dataset.load].config };
+        draw();
+      }),
+    );
+    $$("[data-remove]").forEach((el) =>
+      action(el, "click", async () => {
+        const i = +el.dataset.remove;
+        await api("presets/" + encodeURIComponent(presets[i].id), undefined, {
+          method: "DELETE",
+        });
+        presets.splice(i, 1);
+        draw();
+      }),
+    );
+    pool().catch((e) => {
+      if (ctx.alive()) $("#pool-message").textContent = e.message;
+    });
   }
-  action($('#filters'),'change',pool);action($('#launch'),'click',busy($('#launch'),()=>start(get())));
-  action($('#prepare'),'click',busy($('#prepare'),()=>preparePack(get(),$('#pack-preview'))));
-  action($('#preset'),'submit',async e=>{e.preventDefault();const name=new FormData(e.target).get('name').trim();if(!name)return;const value=get();const {id}=await api('presets',{name,config:value});presets.push({id,name,config:value});tell('Zapisano zestaw.');config=value;draw()});
-  $$('[data-load]').forEach(el=>action(el,'click',()=>{config={...presets[+el.dataset.load].config};draw()}));
-  $$('[data-remove]').forEach(el=>action(el,'click',async()=>{const i=+el.dataset.remove;await api('presets/'+encodeURIComponent(presets[i].id),undefined,{method:'DELETE'});presets.splice(i,1);draw()}));
-  pool().catch(e=>{if(ctx.alive())$('#pool-message').textContent=e.message});
- }
- draw();
+  draw();
 }
-export async function exam(ctx){
- const d=await api('dashboard');if(!ctx.alive())return;
- main.innerHTML=heading('Egzamin próbny','Symulacja egzaminu teoretycznego kategorii B.')+`<section class="panel exam-intro"><div class="exam-mark">${icon('wheel',48)}</div><h2>Sprawdź się przed egzaminem</h2><div class="exam-metrics"><div><b>32</b><span>pytania</span></div><div><b>25 min</b><span>limit czasu</span></div><div><b>68 / 74</b><span>próg zaliczenia</span></div></div><ul class="clean-list"><li>20 pytań podstawowych i 12 specjalistycznych.</li><li>Możesz zmieniać odpowiedź do zatwierdzenia bieżącego pytania. Po przejściu dalej wybór jest ostateczny.</li><li>Film obejrzysz jeden raz. Wyniki i opracowania zobaczysz po zakończeniu.</li></ul>
+export async function exam(ctx) {
+  const d = await api("dashboard");
+  if (!ctx.alive()) return;
+  main.innerHTML =
+    heading("Egzamin próbny", "Symulacja egzaminu teoretycznego kategorii B.") +
+    `<section class="panel exam-intro"><div class="exam-mark">${icon("wheel", 48)}</div><h2>Sprawdź się przed egzaminem</h2><div class="exam-metrics"><div><b>32</b><span>pytania</span></div><div><b>25 min</b><span>limit czasu</span></div><div><b>68 / 74</b><span>próg zaliczenia</span></div></div><ul class="clean-list"><li>20 pytań podstawowych i 12 specjalistycznych.</li><li>Możesz zmieniać odpowiedź do zatwierdzenia bieżącego pytania. Po przejściu dalej wybór jest ostateczny.</li><li>Film obejrzysz jeden raz. Wyniki i opracowania zobaczysz po zakończeniu.</li></ul>
  ${notice(`Niespójność zakresu i formatu wyłącza z symulacji ${fmt(d.excluded)} pytań. Pytania te pozostają dostępne w nauce.`)}
- <button class="button primary" id="begin-exam">Rozpocznij egzamin ${icon('arrow',18)}</button></section>`;
- tryStart($('#begin-exam'),{mode:'exam'});
+ <button class="button primary" id="begin-exam">Rozpocznij egzamin ${icon("arrow", 18)}</button></section>`;
+  tryStart($("#begin-exam"), { mode: "exam" });
 }
-export async function library(ctx){
- const {topics}=await api('topics');if(!ctx.alive())return;
- main.innerHTML=heading('Baza pytań','Przeglądaj pytania Ministerstwa Infrastruktury dla kategorii B.')+
- `<div class="panel library-filters"><label>Szukaj po treści lub numerze<div class="search-input">${icon('search',18)}<input type="search" id="q" placeholder="Wpisz fragment pytania lub ID"></div></label><label>Temat<select id="topic">${choices([['','Wszystkie'],...topics.map(t=>[t.name,topicLabel(t.name)])],'')}</select></label><label>Stan nauki<select id="state">${choices([['','Wszystkie'],...Object.entries(stateNames)],'')}</select></label></div><div id="matches" aria-live="polite"></div><div id="results"></div><div class="pager"></div>`;
- let offset=0,version=0,timer;
- async function search(){
-  const v=++version;const params=new URLSearchParams({q:$('#q').value,topic:$('#topic').value,state:$('#state').value,offset,limit:24});const {items,total}=await api('questions?'+params);if(!ctx.alive()||v!==version)return;
-  $('#matches').textContent=`Wyniki: ${fmt(total)}`;$('#results').innerHTML=items.length?`<div class="panel question-list">${items.map(q=>`<button class="question-row" data-id="${Number(q.id)}"><span class="id">#${Number(q.id)}</span><span><strong>${esc(q.text)}</strong><small>${esc(topicLabel(q.topic))} · ${Number(q.points)} pkt${q.bookmarked?' · Zapisane':''}</small></span>${icon('chevron',17)}</button>`).join('')}</div>`:empty('Brak wyników','Spróbuj zmienić filtry lub wpisać krótszą frazę.');
-  $$('[data-id]').forEach(el=>tryStart(el,{ids:[Number(el.dataset.id)],count:'all'}));
-  $('.pager').innerHTML=`<button class="button secondary" id="prev" ${offset?'':'disabled'}>Poprzednia</button><span>${total?Math.floor(offset/24)+1:0} / ${Math.ceil(total/24)}</span><button class="button secondary" id="next" ${offset+24<total?'':'disabled'}>Następna</button>`;
-  action($('#prev'),'click',()=>{offset-=24;return search()});action($('#next'),'click',()=>{offset+=24;return search()});
- }
- action($('#q'),'input',()=>{offset=0;version++;clearTimeout(timer);timer=setTimeout(()=>ctx.alive()&&search().catch(e=>tell(e.message)),180)});for(const el of [$('#topic'),$('#state')])action(el,'change',()=>{offset=0;return search()});await search();
+export async function library(ctx) {
+  const { topics } = await api("topics");
+  if (!ctx.alive()) return;
+  main.innerHTML =
+    heading(
+      "Baza pytań",
+      "Przeglądaj pytania Ministerstwa Infrastruktury dla kategorii B.",
+    ) +
+    `<div class="panel library-filters"><label>Szukaj po treści lub numerze<div class="search-input">${icon("search", 18)}<input type="search" id="q" placeholder="Wpisz fragment pytania lub ID"></div></label><label>Temat<select id="topic">${choices([["", "Wszystkie"], ...topics.map((t) => [t.name, topicLabel(t.name)])], "")}</select></label><label>Stan nauki<select id="state">${choices([["", "Wszystkie"], ...Object.entries(stateNames)], "")}</select></label></div><div id="matches" aria-live="polite"></div><div id="results"></div><div class="pager"></div>`;
+  let offset = 0,
+    version = 0,
+    timer;
+  async function search() {
+    const v = ++version;
+    const params = new URLSearchParams({
+      q: $("#q").value,
+      topic: $("#topic").value,
+      state: $("#state").value,
+      offset,
+      limit: 24,
+    });
+    const { items, total } = await api("questions?" + params);
+    if (!ctx.alive() || v !== version) return;
+    $("#matches").textContent = `Wyniki: ${fmt(total)}`;
+    $("#results").innerHTML = items.length
+      ? `<div class="panel question-list">${items.map((q) => `<button class="question-row" data-id="${Number(q.id)}"><span class="id">#${Number(q.id)}</span><span><strong>${esc(q.text)}</strong><small>${esc(topicLabel(q.topic))} · ${Number(q.points)} pkt${q.bookmarked ? " · Zapisane" : ""}</small></span>${icon("chevron", 17)}</button>`).join("")}</div>`
+      : empty(
+          "Brak wyników",
+          "Spróbuj zmienić filtry lub wpisać krótszą frazę.",
+        );
+    $$("[data-id]").forEach((el) =>
+      tryStart(el, { ids: [Number(el.dataset.id)], count: "all" }),
+    );
+    $(".pager").innerHTML =
+      `<button class="button secondary" id="prev" ${offset ? "" : "disabled"}>Poprzednia</button><span>${total ? Math.floor(offset / 24) + 1 : 0} / ${Math.ceil(total / 24)}</span><button class="button secondary" id="next" ${offset + 24 < total ? "" : "disabled"}>Następna</button>`;
+    action($("#prev"), "click", () => {
+      offset -= 24;
+      return search();
+    });
+    action($("#next"), "click", () => {
+      offset += 24;
+      return search();
+    });
+  }
+  action($("#q"), "input", () => {
+    offset = 0;
+    version++;
+    clearTimeout(timer);
+    timer = setTimeout(
+      () => ctx.alive() && search().catch((e) => tell(e.message)),
+      180,
+    );
+  });
+  for (const el of [$("#topic"), $("#state")])
+    action(el, "change", () => {
+      offset = 0;
+      return search();
+    });
+  await search();
 }
-export async function stats(ctx){
- const d=await api('dashboard');if(!ctx.alive())return;
- const metrics=[['Zobaczone',d.seen],['Rozwiązane',d.solved],['Poprawne za pierwszym razem',d.firstCorrect],['Opanowane',d.mastered],['Do powtórki',d.due],['Błędy mimo pewności',d.highConfidenceErrors]];
- main.innerHTML=heading('Statystyki','Postępy w nauce kategorii B.')+`<div class="metrics-grid">${metrics.map(([label,n])=>`<section class="panel metric"><span>${label}</span><strong>${fmt(n)}</strong></section>`).join('')}</div><section class="panel block"><h2>Pokrycie tematów</h2>${(d.topics||[]).map(shortTopic).join('')}</section>
- <div class="lower-grid"><section class="panel"><h2>Tematy z największą liczbą błędów</h2>${(d.topics||[]).filter(t=>t.attempts>t.correct).sort((a,b)=>(b.attempts-b.correct)-(a.attempts-a.correct)).slice(0,6).map(t=>`<div class="kv"><span>${esc(topicLabel(t.name))}</span><b>${fmt(t.attempts-t.correct)}</b></div>`).join('')||'<p class="muted-text">Brak błędnych odpowiedzi.</p>'}</section>
- <section class="panel"><h2>Zmiany katalogu</h2><div class="kv"><span>Dodane od ostatniej nauki</span><b>${fmt(d.added)}</b></div><div class="kv"><span>Zmienione</span><b>${fmt(d.changedSinceStudy)}</b></div><a class="text-link" href="#/kreator?state=changed">Ćwicz zmienione pytania ${icon('arrow',16)}</a></section></div>
- <section class="panel block"><h2>Historia egzaminów</h2>${(d.exams||[]).length?d.exams.map(x=>`<a class="history-row" href="#/sesja/${encodeURIComponent(x.id)}"><span>${esc(date(x.finishedAt))}</span><b>${fmt(x.score)} / 74</b><span>${x.passed?'Zaliczony':'Niezaliczony'} ${icon('chevron',15)}</span></a>`).join(''):'<p class="muted-text">Wynik pojawi się tu po zakończeniu pierwszego egzaminu.</p>'}</section>`;
+export async function stats(ctx) {
+  const d = await api("dashboard");
+  if (!ctx.alive()) return;
+  const metrics = [
+    ["Zobaczone", d.seen],
+    ["Rozwiązane", d.solved],
+    ["Poprawne za pierwszym razem", d.firstCorrect],
+    ["Opanowane", d.mastered],
+    ["Do powtórki", d.due],
+    ["Błędy mimo pewności", d.highConfidenceErrors],
+  ];
+  main.innerHTML =
+    heading("Statystyki", "Postępy w nauce kategorii B.") +
+    `<div class="metrics-grid">${metrics.map(([label, n]) => `<section class="panel metric"><span>${label}</span><strong>${fmt(n)}</strong></section>`).join("")}</div><section class="panel block"><h2>Pokrycie tematów</h2>${(d.topics || []).map(shortTopic).join("")}</section>
+ <div class="lower-grid"><section class="panel"><h2>Tematy z największą liczbą błędów</h2>${
+   (d.topics || [])
+     .filter((t) => t.attempts > t.correct)
+     .sort((a, b) => b.attempts - b.correct - (a.attempts - a.correct))
+     .slice(0, 6)
+     .map(
+       (t) =>
+         `<div class="kv"><span>${esc(topicLabel(t.name))}</span><b>${fmt(t.attempts - t.correct)}</b></div>`,
+     )
+     .join("") || '<p class="muted-text">Brak błędnych odpowiedzi.</p>'
+ }</section>
+ <section class="panel"><h2>Zmiany katalogu</h2><div class="kv"><span>Dodane od ostatniej nauki</span><b>${fmt(d.added)}</b></div><div class="kv"><span>Zmienione</span><b>${fmt(d.changedSinceStudy)}</b></div><a class="text-link" href="#/kreator?state=changed">Ćwicz zmienione pytania ${icon("arrow", 16)}</a></section></div>
+ <section class="panel block"><h2>Historia egzaminów</h2>${(d.exams || []).length ? d.exams.map((x) => `<a class="history-row" href="#/sesja/${encodeURIComponent(x.id)}"><span>${esc(date(x.finishedAt))}</span><b>${fmt(x.score)} / 74</b><span>${x.passed ? "Zaliczony" : "Niezaliczony"} ${icon("chevron", 15)}</span></a>`).join("") : '<p class="muted-text">Wynik pojawi się tu po zakończeniu pierwszego egzaminu.</p>'}</section>`;
 }

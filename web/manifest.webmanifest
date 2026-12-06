@@ -1,1 +1,25 @@
-{"id":"/","name":"Prawko B – teoria prawa jazdy","short_name":"Prawko B","lang":"pl","start_url":"/","scope":"/","display":"standalone","background_color":"#f6f7f3","theme_color":"#183c34","icons":[{"src":"/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any maskable"},{"src":"/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}
+{
+  "id": "/",
+  "name": "Prawko B – teoria prawa jazdy",
+  "short_name": "Prawko B",
+  "lang": "pl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f7f3",
+  "theme_color": "#183c34",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
