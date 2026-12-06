@@ -1,0 +1,7 @@
+data
+.env
+.git
+**/__pycache__
+tests
+*.md
+target/
