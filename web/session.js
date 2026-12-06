@@ -17,12 +17,7 @@ import {
   topicLabel,
 } from "./common.js";
 import { videoAnswerControl, bindVideoAnswerMode, videoSpeedControl, bindVideoSpeed } from "./media-preference.js";
-import {
-  bindFeedbackMode,
-  feedbackModeControl,
-  isQuickFeedback,
-  scheduleQuickAdvance,
-} from "./feedback-mode.js";
+import { isQuickFeedback, scheduleQuickAdvance } from "./feedback-mode.js";
 
 export const statuses = {
   missing: "Brak opracowania",
@@ -597,10 +592,6 @@ export async function session(ctx) {
         .join("")}</fieldset>`;
     if (!feedback)
       area.innerHTML += `<button id="submit-choice" class="button primary" ${!s.selected && !exam ? "disabled" : ""}>${exam ? (s.selected ? "Zatwierdź i przejdź dalej" : "Dalej bez odpowiedzi") : "Zatwierdź odpowiedź"} ${icon("arrow", 17)}</button>`;
-    if (!exam && !feedback) {
-      area.insertAdjacentHTML("beforeend", feedbackModeControl);
-      bindFeedbackMode();
-    }
     if (focusChoice && !feedback) area.querySelector(`[data-choice="${CSS.escape(focusChoice)}"]`)?.focus({ preventScroll: true });
     $$("[data-choice]").forEach((el) =>
       action(el, "click", () => {

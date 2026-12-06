@@ -35,9 +35,18 @@ export async function checkQuickOffline(page, { url, db, stop, start }) {
   assert.ok(subset);
   const baseline = db.prepare("SELECT COUNT(*) AS n FROM study_attempt WHERE mode='offline'");
   const previous = baseline.get().n;
+  const mode = page.locator("#feedback-mode");
+  await page.goto(url + "/#/ustawienia");
+  await mode.selectOption("detailed");
   await downloadPack(page, url, "none", subset);
   await stop();
   try {
+    await page.goto(url + "/#/ustawienia");
+    await expect(mode).toHaveValue("detailed");
+    await mode.selectOption("quick");
+    await page.reload();
+    await expect(mode).toHaveValue("quick");
+    await page.goto(url + "/#/offline");
     await page.getByRole("link", { name: "Ucz się", exact: true }).click();
     await expect(page.locator("main")).toContainText("Pytanie 1 z 2");
     await answerQuickly(page, db, false, true);
@@ -77,6 +86,7 @@ export async function checkOffline(page, { url, db, web, stop, start }) {
   const loaded = () => document.querySelector("#offline-media img")?.naturalWidth > 0;
   await until(page, loaded);
   await page.locator("[data-k]").first().click();
+  await expect(page.locator("#feedback-mode")).toHaveCount(0);
   await page.locator("#local-submit").click();
   await expect(page.locator(".feedback")).toBeVisible();
   await page.goto(url + "/#/offline");

@@ -12,13 +12,13 @@ window.addEventListener("storage", (event) => {
   if (field) field.value = mode;
 });
 
-export const feedbackModeControl = `<label class="feedback-mode">Po zatwierdzeniu odpowiedzi<select id="feedback-mode"><option value="detailed">Pokaż wyjaśnienie</option><option value="quick">Bez wyjaśnień · automatycznie dalej</option></select></label>`;
+export const feedbackModeControl = `<label>Po zatwierdzeniu odpowiedzi<select id="feedback-mode"><option value="detailed">Pokaż wyjaśnienie</option><option value="quick">Bez wyjaśnień · automatycznie dalej</option></select></label>`;
 
 export function isQuickFeedback() {
   return mode === "quick";
 }
 
-export function bindFeedbackMode(onChange) {
+export function bindFeedbackMode() {
   const field = document.getElementById("feedback-mode");
   if (!field) return;
   field.value = mode;
@@ -27,7 +27,6 @@ export function bindFeedbackMode(onChange) {
     try {
       localStorage.setItem(key, mode);
     } catch {}
-    onChange?.();
   });
 }
 

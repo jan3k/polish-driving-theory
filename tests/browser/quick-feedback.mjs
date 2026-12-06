@@ -10,8 +10,6 @@ async function openSession(page, url, ids, mode = "study") {
 }
 
 export async function answerQuickly(page, db, correct, offline = false) {
-  const mode = page.locator("#feedback-mode");
-  await expect(mode).toHaveValue("quick");
   const meta = await page.locator(offline ? ".question-meta" : ".question-meta span").first().textContent();
   const id = Number(meta.match(/#(\d+)/)[1]);
   const { answer, options } = db.prepare("SELECT answer,options FROM questions WHERE id=?").get(id);
@@ -20,6 +18,7 @@ export async function answerQuickly(page, db, correct, offline = false) {
   await page.locator(`[${attribute}="${choice}"]`).click();
   const submit = page.locator(offline ? "#local-submit" : "#submit-choice");
   await expect(submit).toBeEnabled();
+  await expect(page.locator("#feedback-mode")).toHaveCount(0);
   await submit.click();
   const winner = page.locator(".answer.correct");
   await expect(winner).toHaveAttribute(attribute, answer);
