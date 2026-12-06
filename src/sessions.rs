@@ -496,6 +496,43 @@ impl Session {
         Ok(changed)
     }
 
+    fn open_question(&mut self, db: &Connection, q: &Value, now: i64) -> Result<()> {
+        let exam = self.mode == Mode::Exam;
+        ensure!(
+            public_question(db, q, false)?["mediaReady"] == true,
+            "Wymagany materiał nie jest gotowy."
+        );
+        ensure!(
+            !(self.phase == Phase::Technical && exam),
+            "Przerwany egzamin nie podlega ocenie. Rozpocznij nową symulację."
+        );
+        let config: Value = serde_json::from_str(&self.config)?;
+        self.status = Status::Active;
+        self.phase = if exam && q["scope"] == "basic" {
+            Phase::Read
+        } else {
+            Phase::Answer
+        };
+        let limit = if self.phase == Phase::Read {
+            20_000
+        } else {
+            50_000
+        };
+        self.deadline = (exam || config["timed"] == true).then_some(now + limit);
+        if exam {
+            self.exam_end.get_or_insert(now + 25 * 60_000);
+        }
+        db.execute(
+            "UPDATE study_item SET opened=? WHERE sid=? AND round=? AND pos=?",
+            params![now, self.id, self.round, self.pos],
+        )?;
+        db.execute(
+            "INSERT OR IGNORE INTO study_seen VALUES(?,?,?)",
+            params![q["id"].as_i64(), q["rev"].as_str(), now],
+        )?;
+        Ok(())
+    }
+
     fn event(&mut self, db: &Connection, b: &Value, now: i64) -> Result<bool> {
         if self.status == Status::Finished
             || b["position"].as_i64() != Some(self.pos)
@@ -506,6 +543,14 @@ impl Session {
         let i = self.item(db)?;
         let q = i.question()?;
         let exam = self.mode == Mode::Exam;
+        if self.phase == Phase::Loading
+            && !exam
+            && b["action"] == "select"
+            && b["beforeVideo"] == true
+            && media_type(q["media"].as_str().unwrap_or_default()) == "video"
+        {
+            self.open_question(db, &q, now)?;
+        }
         match (b["action"].as_str(), self.phase) {
             (Some("mediaError"), phase) => {
                 if q["media"].as_str().unwrap_or_default().is_empty()
@@ -530,38 +575,7 @@ impl Session {
                 self.finish(db, now)?;
             }
             (Some("ready"), Phase::Loading | Phase::Technical) => {
-                ensure!(
-                    public_question(db, &q, false)?["mediaReady"] == true,
-                    "Wymagany materiał nie jest gotowy."
-                );
-                ensure!(
-                    !(self.phase == Phase::Technical && exam),
-                    "Przerwany egzamin nie podlega ocenie. Rozpocznij nową symulację."
-                );
-                let config: Value = serde_json::from_str(&self.config)?;
-                self.status = Status::Active;
-                self.phase = if exam && q["scope"] == "basic" {
-                    Phase::Read
-                } else {
-                    Phase::Answer
-                };
-                let limit = if self.phase == Phase::Read {
-                    20_000
-                } else {
-                    50_000
-                };
-                self.deadline = (exam || config["timed"] == true).then_some(now + limit);
-                if exam {
-                    self.exam_end.get_or_insert(now + 25 * 60_000);
-                }
-                db.execute(
-                    "UPDATE study_item SET opened=? WHERE sid=? AND round=? AND pos=?",
-                    params![now, self.id, self.round, self.pos],
-                )?;
-                db.execute(
-                    "INSERT OR IGNORE INTO study_seen VALUES(?,?,?)",
-                    params![q["id"].as_i64(), q["rev"].as_str(), now],
-                )?;
+                self.open_question(db, &q, now)?;
             }
             (Some("start"), Phase::Read) => self.show_material(&q, now),
             (Some("videoPlaying"), Phase::Media) if self.media_started.is_none() => {
