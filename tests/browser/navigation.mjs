@@ -109,6 +109,7 @@ export async function checkStudy(page, url, cases, mobile, screenshot) {
     const submit = page.locator("#submit-choice");
     await expect(media).toBeVisible();
     await expect(submit).toBeDisabled();
+    await expect(page.locator("#feedback-mode")).toHaveCount(0);
     const box = await page.locator("#media-box").boundingBox();
     const answers = await page.locator("#answer-area").boundingBox();
     if (mobile) {

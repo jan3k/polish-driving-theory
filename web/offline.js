@@ -22,12 +22,7 @@ import {
   videoAnswerControl,
   videoSpeedControl,
 } from "./media-preference.js";
-import {
-  bindFeedbackMode,
-  feedbackModeControl,
-  isQuickFeedback,
-  scheduleQuickAdvance,
-} from "./feedback-mode.js";
+import { isQuickFeedback, scheduleQuickAdvance } from "./feedback-mode.js";
 import { feedbackHtml, optionLabel } from "./session.js";
 export const offlineAvailable = window.isSecureContext && "serviceWorker" in navigator && "caches" in window;
 export const offlineHint = window.isSecureContext
@@ -292,7 +287,7 @@ export async function offlineSession(ctx) {
             `<button class="answer" data-k="${esc(k)}" aria-pressed="${choice === k}"><span class="answer-code">${esc(k)}</span><span>${esc(q.kind === "TN" ? optionLabel(q, k) : v)}</span></button>`,
         )
         .join("")}</fieldset><span class="sr-only" id="local-quick-result" role="status" aria-atomic="true"></span>
-  ${!p.feedback ? `<div id="local-actions"><label class="standalone-field">Pewność<select id="local-confidence"><option value="">Bez oceny</option><option value="sure">Wiem</option><option value="uncertain">Waham się</option><option value="guess">Zgaduję</option></select></label><button id="local-submit" class="button primary" disabled>Zatwierdź odpowiedź</button>${feedbackModeControl}</div>` : ""}</div></div></section><div id="local-feedback"></div><a class="text-link block" href="#/offline">Wróć do pakietów</a>`;
+  ${!p.feedback ? `<div id="local-actions"><label class="standalone-field">Pewność<select id="local-confidence"><option value="">Bez oceny</option><option value="sure">Wiem</option><option value="uncertain">Waham się</option><option value="guess">Zgaduję</option></select></label><button id="local-submit" class="button primary" disabled>Zatwierdź odpowiedź</button></div>` : ""}</div></div></section><div id="local-feedback"></div><a class="text-link block" href="#/offline">Wróć do pakietów</a>`;
     if (focus) focusHeading(".session-card h2");
     const mediaBox = $("#offline-media"),
       choices = $("#local-choices"),
@@ -364,7 +359,6 @@ export async function offlineSession(ctx) {
     }
 
     if (preference) bindVideoAnswerMode(refreshChoices);
-    if (!p.feedback) bindFeedbackMode();
     refreshChoices();
     if (q.mediaUrl)
       loadMedia().catch(() => unavailable("Nie udało się odczytać materiału. Pobierz pakiet ponownie."));

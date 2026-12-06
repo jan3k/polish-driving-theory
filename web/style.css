@@ -1251,12 +1251,6 @@ pre {
   border-bottom: 1px solid var(--line);
 }
 .answer-panel .video-answer-mode select { background: var(--nav); }
-.answer-panel .feedback-mode {
-  margin-top: 14px;
-  display: grid;
-  gap: 6px;
-}
-.answer-panel .feedback-mode select { background: var(--nav); }
 .settings-grid .form-stack + .hint { margin-top: 12px; }
 .answer-group {
   display: grid;
