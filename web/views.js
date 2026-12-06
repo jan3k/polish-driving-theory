@@ -46,30 +46,47 @@ function tryStart(el, config) {
 }
 const shortTopic = (t) =>
   `<div class="topic-line"><div><strong>${esc(topicLabel(t.name))}</strong><span>${fmt(t.solved)} / ${fmt(t.total)}</span></div>${progress(t.solved, t.total)}</div>`;
-const modeCard = (url, glyph, color, title, desc) =>
-  `<a href="${url}" class="mode-card">${tile(glyph, color)}<div><h3>${title}</h3><span>${desc}</span></div>${icon("chevron", 17)}</a>`;
+const modeCard = (url, glyph, color, title, description) =>
+  `<a href="${url}" class="mode-card">
+    ${tile(glyph, color)}<div><h3>${title}</h3><span>${description}</span></div>
+    <span class="mode-arrow">${icon("arrow", 17)}</span>
+  </a>`;
+
 export async function dashboard(ctx) {
   const d = await api("dashboard");
   if (!ctx.alive()) return;
   const active = d.activeSession;
+  const goal = Number(d.dailyGoal) || 0;
   const coverage = d.total ? 100 * d.solved / d.total : 0;
   const coverageLabel = coverage.toLocaleString("pl-PL", { maximumFractionDigits: 2 });
-  const goal = Number(d.dailyGoal) || 0;
-  const sub = active
+  const title = active?.mode === "exam" ? "Dokończ egzamin" :
+    active?.mode === "mastery" ? "Wróć do zaliczenia" : active ? "Wróć do nauki" : "Rozpocznij naukę";
+  const detail = active
     ? `Pytanie ${fmt(active.position)} z ${fmt(active.total)}`
     : `${fmt(d.total)} pytań w katalogu kategorii B`;
+  const day = new Intl.DateTimeFormat("pl-PL", {weekday: "long", day: "numeric", month: "long"}).format(new Date());
   main.innerHTML =
-    heading(
-      "Twój pulpit",
-      "",
-      `<span class="today">${icon("calendar", 16)} ${esc(new Date().toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" }))}</span>`,
-    ) +
-    `<div class="dashboard-lead"><section class="hero"><div class="hero-content"><span class="hero-caption">${icon("wheel", 17)} ${active ? "Otwarta sesja" : "Kategoria B"}</span><h2>${active ? "Wróć do nauki" : "Trening teorii"}</h2><p>${esc(sub)}</p><button class="button accent" id="hero-start">${active ? "Kontynuuj sesję" : "Rozpocznij naukę"} ${icon("arrow", 18)}</button></div></section>
- <section class="panel progress-card"><h2>Postęp w bazie</h2>
- <div class="progress-overview"><div class="coverage-ring" style="--coverage:${coverage}%" aria-hidden="true"><span>${icon("book", 24)}</span></div><div><div class="coverage-value">${coverageLabel}<small>%</small></div><p>Rozwiązane pytania <br><strong>${fmt(d.solved)} z ${fmt(d.total)}</strong></p></div></div>
- <div class="progress-foot"><span>Opanowane <b>${fmt(d.mastered)}</b></span><a class="text-link" href="#/statystyki">Statystyki ${icon("arrow", 16)}</a></div></section></div>
- <div class="section-title"><h2>Tryby nauki</h2><a href="#/kreator">Własny zestaw ${icon("arrow", 16)}</a></div>
- <div class="mode-grid">${modeCard("#/tematy", "layers", "sage", "Tematy", "Nauka działami")}${modeCard("#/powtorki", "repeat", "sand", "Powtórki", `${fmt(d.due)} na dziś`)}${modeCard("#/egzamin", "wheel", "blue", "Egzamin próbny", "32 pytania · 25 min")}</div>
+    heading("Twój pulpit", "", `<span class="today">${icon("calendar", 16)} ${esc(day)}</span>`) +
+    `<section class="hero">
+      <div class="hero-content">
+        <p class="hero-caption">${active ? "Rozpoczęta sesja" : "Teoria prawa jazdy"}</p>
+        <h2>${title}</h2><p class="hero-detail">${esc(detail)}</p>
+        <button class="button accent" id="hero-start">${active ? "Kontynuuj sesję" : "Zacznij trening"} ${icon("arrow", 18)}</button>
+      </div>
+      <div class="hero-art" aria-hidden="true"><img src="/hero.webp" alt="" fetchpriority="high"></div>
+    </section>
+    <section class="dashboard-progress" aria-labelledby="progress-heading">
+      <div class="progress-label"><h2 id="progress-heading">Postęp w bazie</h2><a class="text-link" href="#/statystyki">Statystyki ${icon("arrow", 15)}</a></div>
+      <div class="progress-cell coverage-cell"><span>Rozwiązane</span><strong>${fmt(d.solved)} <small>/ ${fmt(d.total)}</small></strong></div>
+      <div class="progress-cell"><span>Opanowane</span><strong>${fmt(d.mastered)}</strong></div>
+      <div class="progress-cell coverage-detail"><span>Pokrycie bazy</span><strong>${coverageLabel}<small>%</small></strong>${progress(d.solved, d.total)}</div>
+    </section>
+    <div class="section-title"><h2>Tryby nauki</h2><a href="#/kreator">Własny zestaw ${icon("arrow", 16)}</a></div>
+    <div class="mode-grid">
+      ${modeCard("#/tematy", "map", "sage", "Tematy", "Nauka działami")}
+      ${modeCard("#/powtorki", "repeat", "sand", "Powtórki", `${fmt(d.due)} na dziś`)}
+      ${modeCard("#/egzamin", "wheel", "blue", "Egzamin próbny", "32 pytania · 25 min")}
+    </div>
  <div class="lower-grid"><section class="panel"><div class="section-title tight"><h2>Tematy w nauce</h2><a href="#/tematy">Zobacz wszystkie ${icon("arrow", 16)}</a></div>
  ${
    (d.topics || []).length
@@ -312,9 +329,23 @@ export async function exam(ctx) {
   if (!ctx.alive()) return;
   main.innerHTML =
     heading("Egzamin próbny", "Symulacja egzaminu teoretycznego kategorii B.") +
-    `<section class="panel exam-intro"><div class="exam-mark">${icon("wheel", 48)}</div><h2>Sprawdź się przed egzaminem</h2><div class="exam-metrics"><div><b>32</b><span>pytania</span></div><div><b>25 min</b><span>limit czasu</span></div><div><b>68 / 74</b><span>próg zaliczenia</span></div></div><ul class="clean-list"><li>20 pytań podstawowych i 12 specjalistycznych.</li><li>Możesz zmieniać odpowiedź do zatwierdzenia bieżącego pytania. Po przejściu dalej wybór jest ostateczny.</li><li>Film obejrzysz jeden raz. Wyniki i opracowania zobaczysz po zakończeniu.</li></ul>
- ${notice(`Niespójność zakresu i formatu wyłącza z symulacji ${fmt(d.excluded)} pytań. Pytania te pozostają dostępne w nauce.`)}
- <button class="button primary" id="begin-exam">Rozpocznij egzamin ${icon("arrow", 18)}</button></section>`;
+    `<div class="exam-intro">
+      <section class="exam-sheet" aria-labelledby="exam-numbers">
+        <span class="exam-mark">${icon("wheel", 29)}</span>
+        <h2 id="exam-numbers">Parametry egzaminu</h2>
+        <dl class="exam-facts">
+          <div><dt>Liczba pytań</dt><dd>32</dd></div>
+          <div><dt>Limit czasu</dt><dd>25 min</dd></div>
+          <div><dt>Próg zaliczenia</dt><dd>68 / 74 pkt</dd></div>
+        </dl>
+      </section>
+      <section class="panel exam-rules"><h2>Przebieg egzaminu</h2>
+        <ul class="clean-list"><li>20 pytań podstawowych i 12 specjalistycznych.</li>
+          <li>Możesz zmieniać odpowiedź do zatwierdzenia bieżącego pytania. Po przejściu dalej wybór jest ostateczny.</li>
+          <li>Film obejrzysz jeden raz. Wyniki i opracowania zobaczysz po zakończeniu.</li></ul>
+        ${notice(`Niespójność zakresu i formatu wyłącza z symulacji ${fmt(d.excluded)} pytań. Pytania te pozostają dostępne w nauce.`)}
+        <button class="button primary" id="begin-exam">Rozpocznij egzamin ${icon("arrow", 18)}</button>
+      </section></div>`;
   tryStart($("#begin-exam"), { mode: "exam" });
 }
 export async function library(ctx) {

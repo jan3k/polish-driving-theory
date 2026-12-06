@@ -14,6 +14,7 @@ import {
   linkSource,
 } from "./common.js";
 import { lookupForm, bindLookup } from "./editor.js";
+import { videoAnswerControl, bindVideoAnswerMode } from "./media-preference.js";
 import { statuses } from "./session.js";
 let token = "";
 function download(name, obj) {
@@ -32,8 +33,10 @@ export async function settings(ctx) {
   main.innerHTML =
     heading("Ustawienia") +
     `<div class="settings-grid"><section class="panel"><h2>Plan nauki</h2><form id="plan" class="form-stack"><label>Planowana data egzaminu<input type="date" name="date" value="${esc(d.examDate || "")}"></label><p class="hint">Dzienny cel uwzględnia pozostały czas i pytania do nauki.</p><button class="button primary">Zapisz datę</button></form></section><section class="panel"><h2>Wygląd</h2><label>Motyw<select id="appearance"><option value="system">Zgodny z systemem</option><option value="light">Jasny</option><option value="dark">Ciemny</option></select></label></section>
+ <section class="panel"><h2>Filmy w nauce</h2>${videoAnswerControl}<p class="hint">Wybór dotyczy nauki, zaliczeń działów i pakietów offline na tym urządzeniu. Egzamin próbny zachowuje własną kolejność prezentacji.</p></section>
  <section class="panel"><h2>Kopia postępu</h2><p>Eksportuj historię nauki i ustawienia do pliku JSON. Kopię możesz odtworzyć z tego urządzenia.</p><div class="form-stack"><button class="button secondary" id="export">${icon("download", 16)} Eksportuj postęp</button><form id="restore" class="form-stack"><label>Plik kopii<input name="backup" type="file" accept=".json,application/json" required></label><button class="button secondary">Przywróć postęp</button></form></div></section>
  <section class="panel"><h2>Dane i zawartość</h2><p>Wersja katalogu, pochodzenie materiałów i postęp opracowania pytań.</p><div class="form-stack"><a class="button secondary" href="#/zrodla">Źródła i opracowanie ${icon("arrow", 16)}</a><a class="text-link" href="#/admin">${icon("lock", 15)} Panel administratora</a></div></section></div>`;
+  bindVideoAnswerMode();
   $("#appearance").value = window.prawkoTheme.preference;
   action($("#appearance"), "change", (e) => window.prawkoTheme.set(e.target.value));
   action($("#plan"), "submit", async (e) => {
@@ -67,7 +70,7 @@ export async function sources(ctx) {
   const c = d.content || {};
   main.innerHTML =
     heading("Źródła i opracowanie") +
-    `<div class="settings-grid"><section class="panel"><h2>Katalog kategorii B</h2><div class="kv"><span>Wydanie</span><strong>${esc(d.release || "—")}</strong></div><div class="kv"><span>Liczba pytań</span><strong>${fmt(d.total)}</strong></div><div class="kv"><span>Gotowe materiały</span><strong>${fmt(d.mediaReady)} / ${fmt(d.mediaTotal)}</strong></div><div class="kv"><span>Sprawdzono źródło</span><b>${esc(date(d.checkedAt))}</b></div><p>${esc(d.attribution || "Pytania, klucze i przypisane multimedia opublikowało Ministerstwo Infrastruktury.")}</p><p>${linkSource("https://www.gov.pl/web/infrastruktura/prawo-jazdy", "Strona Ministerstwa Infrastruktury")}</p><p>${linkSource("https://www.gov.pl/web/infrastruktura/ponowne-wykorzystanie-informacji-sektora-publicznego", "Warunki ponownego wykorzystania")}</p><p class="hint">Fotografia na pulpicie pochodzi z materiału DSC_0055.JPG, część 2 archiwum MI. Na pulpicie zastosowano kadr dekoracyjny. W pytaniach wyświetlamy pełny kadr.</p></section>
+    `<div class="settings-grid"><section class="panel"><h2>Katalog kategorii B</h2><div class="kv"><span>Wydanie</span><strong>${esc(d.release || "—")}</strong></div><div class="kv"><span>Liczba pytań</span><strong>${fmt(d.total)}</strong></div><div class="kv"><span>Gotowe materiały</span><strong>${fmt(d.mediaReady)} / ${fmt(d.mediaTotal)}</strong></div><div class="kv"><span>Sprawdzono źródło</span><b>${esc(date(d.checkedAt))}</b></div><p>${esc(d.attribution || "Pytania, klucze i przypisane multimedia opublikowało Ministerstwo Infrastruktury.")}</p><p>${linkSource("https://www.gov.pl/web/infrastruktura/prawo-jazdy", "Strona Ministerstwa Infrastruktury")}</p><p>${linkSource("https://www.gov.pl/web/infrastruktura/ponowne-wykorzystanie-informacji-sektora-publicznego", "Warunki ponownego wykorzystania")}</p><p class="hint">Ilustrację drogi na pulpicie wygenerowano na potrzeby aplikacji. Zdjęcia i filmy w pytaniach pochodzą z katalogu MI.</p></section>
  <section class="panel"><h2>Opracowanie autorskie</h2><p>Tematy i wyjaśnienia są dodatkiem do urzędowego klucza. Stan recenzji podajemy przy każdym opracowaniu.</p>
  <div class="kv"><span>Przypisany temat</span><b>${fmt(c.topics_assigned)} / ${fmt(d.total)}</b></div><div class="kv"><span>Temat do ustalenia</span><b>${fmt(c.topics_pending)}</b></div>${Object.entries(
    statuses,
