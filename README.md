@@ -18,4 +18,4 @@ docker compose up -d
 
 Open [localhost:8765](http://localhost:8765). The database, media, and your progress are stored in `./data`. On subsequent runs, start the app with `docker compose up -d`.
 
-[Phone access, backups, and tests](docs/utrzymanie.md) · [Importing the question bank](importer/README.md) · [Study and exam rules](learning-api.md)
+To connect from a phone on the same Wi-Fi network, replace `127.0.0.1` under `ports` in `compose.yaml` with the computer’s Wi-Fi IP address. Set `PRAWKO_ORIGIN` in `.env` to the corresponding URL (for example, `http://192.168.1.10:8765`), run `docker compose up -d` again, and open that URL on your phone.
