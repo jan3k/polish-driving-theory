@@ -168,6 +168,11 @@ def byte_range(header, size):
     return first, last
 
 
+class PrawkoServer(ThreadingHTTPServer):
+    # Browsers open parallel connections for the modules and styles on a cold load.
+    request_queue_size = 64
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "PrawkoB"
 
@@ -392,7 +397,7 @@ def main():
     with contextlib.closing(connect()) as db, db:
         editorial.init(db)
         learning.init(db)
-    with ThreadingHTTPServer((args.host, args.port), Handler) as server:
+    with PrawkoServer((args.host, args.port), Handler) as server:
         server.admin_token = token()
         print(
             f"Prawko B działa pod adresem http://{args.host}:{args.port}/", flush=True
