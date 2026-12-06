@@ -18,7 +18,7 @@ import {
   linkSource,
   topicLabel,
 } from "./common.js";
-import { videoAnswerControl, bindVideoAnswerMode, videoSpeedControl, bindVideoSpeed } from "./media-preference.js";
+import { answersBeforeVideoLoads, videoSpeedControl, bindVideoSpeed } from "./media-preference.js";
 import { isQuickFeedback, scheduleQuickAdvance } from "./feedback-mode.js";
 
 export const statuses = {
@@ -428,7 +428,7 @@ export async function session(ctx) {
    <div class="session-progress"><span>Pytanie ${fmt(s.position)} z ${fmt(s.total)}${s.mode === "mastery" ? ` · Runda ${fmt(s.round)}` : ""}</span><progress value="${Number(s.position - 1)}" max="${Number(s.total)}" aria-label="Postęp sesji"></progress></div>
    <section class="panel session-card"><div class="question-meta"><span>#${Number(q.id)}</span><span>${Number(q.points)} pkt</span><span>${esc(topicLabel(q.topic))}</span></div><h1 tabindex="-1">${esc(q.text)}</h1>
    ${q.issue && !exam ? notice("Zakres urzędowy jest niespójny z formatem odpowiedzi. Pytanie dostępne w nauce.") : ""}
-   <div class="session-content">${q.media ? `<div class="media-box" id="media-box">${mediaMarkup(q, exam)}</div>` : ""}<div class="answer-panel">${studyVideo ? videoAnswerControl : ""}<div id="phase" role="status"></div>${exam && q.mediaType === "video" ? '<button class="button secondary" id="play-video" hidden>Odtwórz film</button>' : ""}<div id="answer-area"></div></div></div></section><div id="feedback-area"></div>
+   <div class="session-content">${q.media ? `<div class="media-box" id="media-box">${mediaMarkup(q, exam)}</div>` : ""}<div class="answer-panel"><div id="phase" role="status"></div>${exam && q.mediaType === "video" ? '<button class="button secondary" id="play-video" hidden>Odtwórz film</button>' : ""}<div id="answer-area"></div></div></div></section><div id="feedback-area"></div>
    <div class="session-bottom"><a class="text-link" href="#/">Wróć na pulpit</a><button type="button" class="link-button" id="finish">Zakończ sesję</button></div>`;
       action($("#finish"), "click", () => {
         if (
@@ -440,7 +440,6 @@ export async function session(ctx) {
         )
           return emit("finish");
       });
-      if (studyVideo) bindVideoAnswerMode(() => render(s));
       setupMedia(q, exam);
       if (previous && (previous.position !== s.position || previous.round !== s.round)) {
         window.scrollTo(0, 0);
@@ -464,11 +463,9 @@ export async function session(ctx) {
       }
     }
     const area = $("#answer-area");
-    const immediate = studyVideo && $("#video-answer-mode").value === "immediate";
+    const immediate = studyVideo && answersBeforeVideoLoads();
     const canAnswer = !mediaFailed && (browserReady || (immediate && q.mediaReady));
     area.inert = !canAnswer && s.phase !== "feedback";
-    if (studyVideo)
-      $(".video-answer-mode").hidden = s.phase === "technical" || s.phase === "feedback";
     if (s.phase !== "media" && exam) expansion?.close();
     const canPlayExamVideo = exam && m?.tagName === "VIDEO" &&
       (s.phase === "media" || (s.phase === "answer" && q.scope === "special"));
