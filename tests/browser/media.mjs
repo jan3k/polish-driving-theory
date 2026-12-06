@@ -22,26 +22,63 @@ async function expectSpeed(page, rate) {
 export async function checkPracticeSpeed(page, { url, db }) {
   const videos = db.prepare("SELECT min(q.id) AS id FROM questions q JOIN assets a ON a.name=q.media WHERE q.active AND a.status='ready' AND lower(q.media) LIKE '%.wmv' GROUP BY q.media ORDER BY id LIMIT 2").all();
   assert.equal(videos.length, 2);
+  const autoplay = page.getByRole("checkbox", { name: "Automatycznie odtwarzaj filmy" });
+  await page.goto(url + "/#/ustawienia");
+  await expect(autoplay).not.toBeChecked();
+  await autoplay.check();
+  await page.reload();
+  await expect(autoplay).toBeChecked();
+  await page.getByRole("heading", { name: "Ustawienia", exact: true }).click();
+  const playing = () => {
+    const video = document.querySelector("#question-media");
+    return video && !video.paused && video.currentTime > .1;
+  };
   for (const mode of ["study", "mastery"]) {
     const body = { mode, ids: videos.map(q => q.id), order: "ordered" };
     const session = await (await page.request.post(url + "/api/sessions", { data: body })).json();
     const route = url + "/#/sesja/" + session.id;
     await page.goto(route);
+    await expect(autoplay).toHaveCount(0);
+    await until(page, playing);
     await expectSpeed(page, 1);
     if (mode === "study") await page.locator(".speed select").selectOption("1.5");
     else await page.locator("#question-media").evaluate(video => { video.playbackRate = 1.5; });
     await expectSpeed(page, 1.5);
     const { answer } = db.prepare("SELECT answer FROM questions WHERE id=?").get(session.question.id);
+    await page.locator("#question-media").evaluate(video => video.pause());
     await page.locator(`[data-choice="${answer}"]`).click();
     await page.locator("#submit-choice").click();
+    await expect(page.locator("#question-media")).toHaveJSProperty("paused", true);
     await page.locator("#next-question").click();
     await expect(page.locator(".session-progress")).toContainText("Pytanie 2 z 2");
+    await until(page, playing);
     await expectSpeed(page, 1.5);
     await page.goto(url + "/#/ustawienia");
     await page.reload();
+    if (mode === "study") {
+      await page.evaluate(() => {
+        const play = HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play = function () {
+          HTMLMediaElement.prototype.play = play;
+          this.dataset.autoplayBlocked = "true";
+          return Promise.reject(new DOMException("Autoplay blocked", "NotAllowedError"));
+        };
+      });
+    }
     await page.goto(route);
     await expectSpeed(page, 1.5);
+    if (mode === "study") {
+      const video = page.locator("#question-media");
+      await expect(video).toHaveAttribute("data-autoplay-blocked", "true");
+      await expect(video).toHaveJSProperty("paused", true);
+      await expect(video).toHaveJSProperty("controls", true);
+      await expect(page.locator("[data-choice]").first()).toBeEnabled();
+      await video.evaluate(m => m.play());
+      await until(page, playing);
+    }
   }
+  await page.goto(url + "/#/ustawienia");
+  await autoplay.uncheck();
 }
 
 export async function checkEnlargedVideo(page, paused) {
@@ -71,6 +108,7 @@ export async function checkVideoTiming(browser, { url, db }, videoCase) {
     await expect(mode).toHaveValue("ready");
     for (const [studyMode, timing] of [["study", "ready"], ["study", "immediate"], ["mastery", "immediate"]]) {
       await mode.selectOption(timing);
+      await page.locator("#video-autoplay").setChecked(timing === "immediate");
       await page.reload();
       await expect(mode).toHaveValue(timing);
       const session = await (await page.request.post(url + "/api/sessions", { data: { ids: [videoCase.id], mode: studyMode, autoHints: true } })).json();
@@ -113,6 +151,7 @@ export async function checkVideoTiming(browser, { url, db }, videoCase) {
           gate.resolve();
           await until(page, () => document.querySelector("#question-media")?.readyState >= 2);
           await expect(feedback).toBeVisible();
+          await expect(video).toHaveJSProperty("paused", true);
         }
       } finally {
         gate.resolve();
@@ -160,6 +199,7 @@ export async function checkFailures(page, { url, target, db }) {
 
 export async function checkExamVideo(page, { url, db }) {
   await page.goto(url + "/#/ustawienia");
+  await page.locator("#video-autoplay").check();
   await page.locator("#video-answer-mode").selectOption("immediate");
   await page.locator("#feedback-mode").selectOption("quick");
   const openingVideos = db.prepare("SELECT json_extract(snapshot,'$.media') AS media, json_extract(snapshot,'$.durationMs') AS duration FROM study_item WHERE sid=? AND round=1 AND pos<=2 ORDER BY pos");
@@ -171,6 +211,7 @@ export async function checkExamVideo(page, { url, db }) {
   await expect(page.locator("#video-answer-mode")).toHaveCount(0);
   await expect(page.locator("#feedback-mode")).toHaveCount(0);
   await expect(page.locator("#media-box")).toBeHidden();
+  await expect(page.locator("#question-media")).toHaveJSProperty("paused", true);
   await page.keyboard.press("p");
   await expect(page.locator("[data-choice]")).toHaveCount(0);
   await expectSpeed(page, 1);
