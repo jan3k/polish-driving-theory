@@ -392,9 +392,9 @@ export async function session(ctx) {
       clearTimeout(stalled);
       main.innerHTML = `<div class="session-bar"><div class="session-type">${icon(exam ? "wheel" : "book")} ${exam ? "Egzamin próbny" : s.mode === "mastery" ? "Zaliczenie działu" : "Nauka"}</div><span class="timer" id="timer" role="timer"></span></div>
    <div class="session-progress"><span>Pytanie ${fmt(s.position)} z ${fmt(s.total)}${s.mode === "mastery" ? ` · Runda ${fmt(s.round)}` : ""}</span><progress value="${Number(s.position - 1)}" max="${Number(s.total)}" aria-label="Postęp sesji"></progress></div>
-   <section class="panel session-card"><div class="question-meta"><span>#${Number(q.id)}</span><span>${Number(q.points)} pkt</span><span>${esc(topicLabel(q.topic))}</span></div><h1>${esc(q.text)}</h1>
+   <section class="panel session-card"><div class="question-meta"><span>#${Number(q.id)}</span><span>${Number(q.points)} pkt</span><span>${esc(topicLabel(q.topic))}</span></div><h1 tabindex="-1">${esc(q.text)}</h1>
    ${q.issue && !exam ? notice("Zakres urzędowy jest niespójny z formatem odpowiedzi. Pytanie dostępne w nauce.") : ""}
-   ${q.media ? `<div class="media-box" id="media-box">${mediaMarkup(q, exam)}</div>` : ""}<div id="phase" role="status"></div><div id="answer-area"></div></section><div id="feedback-area"></div>
+   <div class="session-content">${q.media ? `<div class="media-box" id="media-box">${mediaMarkup(q, exam)}</div>` : ""}<div class="answer-panel"><div id="phase" role="status"></div><div id="answer-area"></div></div></div></section><div id="feedback-area"></div>
    <div class="session-bottom"><a class="text-link" href="#/">Wróć na pulpit</a><button type="button" class="link-button" id="finish">Zakończ sesję</button></div>`;
       action($("#finish"), "click", () => {
         if (
@@ -407,6 +407,10 @@ export async function session(ctx) {
           return emit("finish");
       });
       setupMedia(q, exam);
+      if (previous && (previous.position !== s.position || previous.round !== s.round)) {
+        window.scrollTo(0, 0);
+        $(".session-card h1").focus({ preventScroll: true });
+      }
     }
     const m = $("#question-media"),
       mediaBox = $("#media-box");
@@ -521,12 +525,13 @@ export async function session(ctx) {
       return;
     }
     const feedback = s.feedback;
-    area.innerHTML = `<fieldset class="answer-group"><legend class="sr-only">Wybierz odpowiedź</legend>${Object.entries(
+    const focusChoice = document.activeElement?.dataset.choice;
+    area.innerHTML = `<fieldset class="answer-group ${q.kind === "TN" ? "binary-choices" : ""}"><legend>${feedback ? "Odpowiedzi" : "Wybierz odpowiedź"}</legend>${Object.entries(
       q.options,
     )
       .map(
         ([k, v]) =>
-          `<button type="button" class="answer ${s.selected === k ? "selected" : ""} ${feedback && feedback.answer === k ? "correct" : ""}" data-choice="${esc(k)}" aria-pressed="${s.selected === k}" ${feedback ? "disabled" : ""}><span class="answer-code">${q.kind === "TN" ? (k === "T" ? "T" : "N") : esc(k)}</span><span>${esc(q.kind === "TN" ? optionLabel(q, k) : v)}</span><span class="answer-dot"></span></button>`,
+          `<button type="button" class="answer ${s.selected === k ? "selected" : ""} ${feedback ? (feedback.answer === k ? "correct" : s.selected === k ? "incorrect" : "") : ""}" data-choice="${esc(k)}" aria-pressed="${s.selected === k}" ${feedback ? "disabled" : ""}><span class="answer-code">${q.kind === "TN" ? (k === "T" ? "T" : "N") : esc(k)}</span><span>${esc(q.kind === "TN" ? optionLabel(q, k) : v)}</span><span class="answer-dot" aria-hidden="true">${feedback && feedback.answer === k ? icon("check", 14) : feedback && s.selected === k ? icon("x", 14) : ""}</span></button>`,
       )
       .join("")}</fieldset>`;
     if (!exam && !feedback)
@@ -542,6 +547,7 @@ export async function session(ctx) {
         .join("")}</fieldset>`;
     if (!feedback)
       area.innerHTML += `<button id="submit-choice" class="button primary" ${!s.selected && !exam ? "disabled" : ""}>${exam ? (s.selected ? "Zatwierdź i przejdź dalej" : "Dalej bez odpowiedzi") : "Zatwierdź odpowiedź"} ${icon("arrow", 17)}</button>`;
+    if (focusChoice && !feedback) area.querySelector(`[data-choice="${CSS.escape(focusChoice)}"]`)?.focus({ preventScroll: true });
     $$("[data-choice]").forEach((el) =>
       action(el, "click", () => {
         if (s.phase === "answer" && browserReady && !mediaFailed)
@@ -561,8 +567,7 @@ export async function session(ctx) {
     if (feedback) {
       $("#feedback-area").innerHTML =
         feedbackHtml(q, feedback) +
-        studyTools(q) +
-        `<button class="button primary block" id="next-question">${s.position === s.total && s.mode !== "mastery" ? "Pokaż podsumowanie" : "Następne pytanie"} ${icon("arrow", 17)}</button>`;
+        `<button class="button primary block" id="next-question">${s.position === s.total && s.mode !== "mastery" ? "Pokaż podsumowanie" : "Następne pytanie"} ${icon("arrow", 17)}</button>` + studyTools(q);
       bindTools(q);
       bindRelated($("#feedback-area"), m?.tagName === "VIDEO" ? m : null);
       action(
@@ -570,8 +575,12 @@ export async function session(ctx) {
         "click",
         busy($("#next-question"), () => emit("next")),
       );
-      if (previous?.phase === "answer")
+      if (previous?.phase === "answer") {
+        const heading = $("#feedback-area h2");
+        heading.tabIndex = -1;
+        heading.focus({ preventScroll: true });
         $("#feedback-area").scrollIntoView({ block: "start" });
+      }
     }
     clock();
   }
