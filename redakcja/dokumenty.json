@@ -1,0 +1,182 @@
+{
+  "egzamin-kierowcy": [
+    "Rozporządzenie w sprawie egzaminowania osób ubiegających się o uprawnienia do kierowania pojazdami, Dz.U. 2023 poz. 2659",
+    "https://eli.gov.pl/api/acts/DU/2023/2659/text/I/D20232659.pdf"
+  ],
+  "csp-tor": [
+    "Centrum Szkolenia Policji, Doskonalenie techniki jazdy samochodem osobowym",
+    "https://csp.edu.pl/download/6/22792/Doskonaleniatechnikijazdysamochodemosobowym.pdf"
+  ],
+  "kcpu-substancje": [
+    "KCPU, Prowadzenie pojazdów a substancje psychoaktywne",
+    "https://kcpu.gov.pl/wp-content/uploads/2022/11/prowadzenie-pojazdow-a-substancje-psychoaktywne.pdf"
+  ],
+  "zapory-plk": [
+    "PKP Polskie Linie Kolejowe, kampania Bezpieczny przejazd",
+    "https://bezpieczny-przejazd.pl/aktualnosci/detail/utknales-wylam-rogatke-nowe-oznakowanie-ktore-moze-uratowac-zycie/"
+  ],
+  "widoczny-czas": [
+    "Cornwall Council, obserwacja zbliżających się motocyklistów",
+    "https://www.cornwall.gov.uk/fire-and-rescue-service/keeping-safe/road-safety/be-a-safer-motorcyclist/"
+  ],
+  "uwaga-widzenie": [
+    "Carrasco, Williams i Yeshurun, Journal of Vision 2, 467–479",
+    "https://www.cns.nyu.edu/csh/csh06/PDFs/CarrascoWilliamsYesh-2002.pdf"
+  ],
+  "hella-ksenon": [
+    "HELLA, diagnostyka oświetlenia ksenonowego",
+    "https://www.hella.com/techworld/pl/technologia/oswietlenie-baza-wiedzy-technicznej-i-praktycznych-porad/lampy-ksenonowe/"
+  ],
+  "onz-oswietlenie": [
+    "Regulamin ONZ nr 48, instalacja urządzeń oświetleniowych",
+    "https://publications.europa.eu/resource/cellar/db34f4ef-21c4-11ec-bd8e-01aa75ed71a1.0017.01/DOC_1"
+  ],
+  "qld-alkohol": [
+    "Queensland Government, wpływ alkoholu na prowadzenie pojazdu",
+    "https://www.qld.gov.au/transport/safety/road-safety/drink-driving/drinking"
+  ],
+  "uk-kierowca": [
+    "Department for Transport, The Highway Code – zdolność kierowcy do jazdy",
+    "https://www.gov.uk/guidance/the-highway-code/rules-for-drivers-and-motorcyclists-89-to-102"
+  ],
+  "uk-emisje": [
+    "DVSA, podręcznik kontroli spalin i wycieków",
+    "https://www.gov.uk/guidance/mot-inspection-manual-for-private-passenger-and-light-commercial-vehicles/8-nuisance"
+  ],
+  "renault-opony": [
+    "Renault, instrukcja obsługi opon",
+    "https://www.user-manual.renault.com/en/tyres/tyres"
+  ],
+  "renault-bagaz": [
+    "Renault Clio, rozmieszczenie bagażu",
+    "https://www.user-manual.renault.com/en/transporting-objects/luggage-compartment-storage"
+  ],
+  "renault-olej": [
+    "Renault Espace, instrukcja sprawdzania poziomu oleju",
+    "https://www.user-manual.renault.com/en/content/renault-espace/maintenance-0/accessing-engine-levels/engine-oil"
+  ],
+  "policja-predkosc": [
+    "KPP w Łasku, prędkość a pole widzenia",
+    "https://lask.policja.gov.pl/ela/informacje/75693,Wypadki-drogowe-ze-skutkiem-smiertelnym.html"
+  ],
+  "policja-hamowanie": [
+    "Policja Pomorska, zależność drogi hamowania od prędkości",
+    "https://pomorska.policja.gov.pl/pom/informacje/wiadomosci/10639,Starogard-Gdanski-fotoradar-rusza-w-trase.html"
+  ],
+  "policja-reakcja": [
+    "KPP w Kłobucku, czas reakcji i droga przebyta w sekundę",
+    "https://klobuck.policja.gov.pl/k12/informacje/wiadomosci/255477,Kierowca-stracil-prawo-jazdy-podczas-weryfikacji-zagrozenia-z-KMZB.html"
+  ],
+  "uk-pogoda": [
+    "Department for Transport, The Highway Code – jazda w trudnych warunkach",
+    "https://www.gov.uk/guidance/the-highway-code/driving-in-adverse-weather-conditions-226-to-237"
+  ],
+  "uk-hamowanie": [
+    "Department for Transport, The Highway Code – technika prowadzenia",
+    "https://www.gov.uk/guidance/the-highway-code/general-rules-techniques-and-advice-for-all-drivers-and-riders-103-to-158"
+  ],
+  "bosch-esp": [
+    "Bosch Mobility, zasada działania ESP",
+    "https://www.bosch-mobility.com/en/solutions/braking-systems/electronic-stability-program/"
+  ],
+  "vw-asr": [
+    "Volkswagen, opis systemu kontroli trakcji",
+    "https://www.volkswagen-newsroom.com/en/the-t-roc-2692/technical-glossary-how-the-t-roc-works-2760"
+  ],
+  "kanada-jazda": [
+    "Ontario Ministry of Transportation, nauka kierowania pojazdem",
+    "https://www.ontario.ca/document/print/book/80362"
+  ],
+  "renault-kontrolki": [
+    "Renault Clio, instrukcja obsługi – kontrolki ostrzegawcze",
+    "https://www.user-manual.renault.com/en/section-1-getting-to-know-your-vehicle/warning-lights"
+  ],
+  "renault-instrukcja": [
+    "Renault, instrukcja obsługi pojazdu (HHN)",
+    "https://www.user-manual.renault.com/sites/renault/files/GUI_NU_REN_HHN_1424_8_0_LHD-RHD_PRNT-en-GB.pdf"
+  ],
+  "ford-sprzeglo": [
+    "Ford, instrukcja obsługi manualnej skrzyni biegów",
+    "https://www.fordservicecontent.com/Ford_Content/vdirsnet/OwnerManual/Home/Content?ProcUid=G2021175&Uid=G2021173&buildtype=web&countryCode=USA&div=f&languageCode=en&moidRef=G539557&userMarket=CAN&vFilteringEnabled=False&variantid=6184"
+  ],
+  "policja-widzenie": [
+    "Policja Lubuska, wpływ alkoholu na percepcję kierowcy",
+    "https://lubuska.policja.gov.pl/go/serwis-informacyjny/aktualnosci/61272,Dwaj-pijani-kierowcy-ciezarowek-zatrzymani-przez-swiebodzinskich-policjantow.html"
+  ],
+  "uraz-szyjny": [
+    "Szkoła Policji w Katowicach, Uraz kręgosłupa – zabezpieczenie odcinka szyjnego",
+    "https://spkatowice.policja.gov.pl/download/363/234314/88uraz.pdf"
+  ],
+  "zmeczenie": [
+    "KPP Braniewo, niewyspany kierowca",
+    "https://braniewo.policja.gov.pl/bra/aktualnosci/139548,Niewyspany-kierowca-niebezpieczenstwo-na-drodze.html"
+  ],
+  "PoRD": [
+    "Prawo o ruchu drogowym",
+    "https://api.sejm.gov.pl/eli/acts/DU/1997/602/text/U/D19970602Lj.pdf"
+  ],
+  "kierujacy": [
+    "Ustawa o kierujących pojazdami",
+    "https://api.sejm.gov.pl/eli/acts/DU/2011/151/text/U/D20110151Lj.pdf"
+  ],
+  "znaki": [
+    "Znaki i sygnały drogowe, tekst jednolity 2019/2310",
+    "https://api.sejm.gov.pl/eli/acts/DU/2019/2310/text.pdf"
+  ],
+  "techniczne": [
+    "Warunki techniczne pojazdów, tekst jednolity 2024/502",
+    "https://api.sejm.gov.pl/eli/acts/DU/2024/502/text.pdf"
+  ],
+  "ubezpieczenia": [
+    "Ustawa o ubezpieczeniach obowiązkowych",
+    "https://api.sejm.gov.pl/eli/acts/DU/2003/1152/text/U/D20031152Lj.pdf"
+  ],
+  "karny": [
+    "Kodeks karny",
+    "https://api.sejm.gov.pl/eli/acts/DU/1997/553/text/U/D19970553Lj.pdf"
+  ],
+  "hipotermia": [
+    "PSSE Kamień Pomorski, pierwsza pomoc przy hipotermii",
+    "https://www.gov.pl/web/psse-kamien-pomorski/pierwsza-pomoc-hipotermia"
+  ],
+  "oparzenia": [
+    "Pacjent.gov.pl, postępowanie w przypadku oparzeń",
+    "https://pacjent.gov.pl/archiwum/2021/uwaga-na-fajerwerki-i-petardy"
+  ],
+  "pspewakuacja": [
+    "Komenda Powiatowa PSP w Świdnicy, wypadek samochodowy",
+    "https://www.gov.pl/web/kppsp-swidnica/wypadek-samochodowy"
+  ],
+  "pomoc": [
+    "Ministerstwo Zdrowia, sposób udzielania pierwszej pomocy",
+    "https://www.gov.pl/web/zdrowie/sposob-udzielania-pierwszej-pomocy-w-wybranych-naglych-wypadkach"
+  ],
+  "zdarzenie": [
+    "Ministerstwo Zdrowia, sposób postępowania na miejscu zdarzenia",
+    "https://www.gov.pl/web/zdrowie/sposob-postepowania-na-miejscu-zdarzenia"
+  ],
+  "znaki-2021-433": [
+    "Zmiana rozporządzenia, Dz.U. 2021/433",
+    "https://api.sejm.gov.pl/eli/acts/DU/2021/433/text.pdf"
+  ],
+  "znaki-2021-2065": [
+    "Zmiana rozporządzenia, Dz.U. 2021/2065",
+    "https://api.sejm.gov.pl/eli/acts/DU/2021/2065/text.pdf"
+  ],
+  "znaki-2022-2372": [
+    "Zmiana rozporządzenia, Dz.U. 2022/2372",
+    "https://api.sejm.gov.pl/eli/acts/DU/2022/2372/text.pdf"
+  ],
+  "znaki-2026-133": [
+    "Zmiana rozporządzenia, Dz.U. 2026/133",
+    "https://api.sejm.gov.pl/eli/acts/DU/2026/133/text.pdf"
+  ],
+  "techniczne-2024-983": [
+    "Zmiana rozporządzenia, Dz.U. 2024/983",
+    "https://api.sejm.gov.pl/eli/acts/DU/2024/983/text.pdf"
+  ],
+  "techniczne-2024-1417": [
+    "Zmiana rozporządzenia, Dz.U. 2024/1417",
+    "https://api.sejm.gov.pl/eli/acts/DU/2024/1417/text.pdf"
+  ]
+}
