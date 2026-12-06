@@ -465,6 +465,13 @@ fn dashboard(db: &Connection) -> Result<Value> {
     out["topics"]=Value::Array(topics.into_iter().map(|(name,t)| json!({"name":name,"total":t.total,"solved":t.solved,"correct":t.correct,"attempts":t.attempts})).collect());
     out["activeSession"] = json!(active.first());
     out["openSessions"] = Value::Array(active);
+    let clearable = db
+        .prepare_cached(
+            "SELECT id FROM study_session WHERE status IN ('active','technical') ORDER BY id",
+        )?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<Vec<String>>>()?;
+    out["clearableSessionIds"] = json!(clearable);
     out["exams"] = Value::Array(exams);
     out["examDate"] = json!(exam_date);
     out["dailyGoal"] = json!(goal);
@@ -805,6 +812,7 @@ fn restore(db: &Connection, data: &Value) -> Result<Value> {
                 .map_err(|_| anyhow!("Nieprawidłowe dane w kopii zapasowej."))?;
         }
     }
+    crate::sessions::remove_cleared_queue_items(db)?;
     Ok(json!({"ok":true}))
 }
 

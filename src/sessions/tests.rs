@@ -289,6 +289,90 @@ fn dashboard(db: &Connection) -> Result<Value> {
 }
 
 #[test]
+fn clearing_confirmed_sessions_preserves_attempts_results_and_new_sessions() -> Result<()> {
+    let db = database()?;
+    let completed = create(&db, json!({"mode":"exam"}))?;
+    let completed = event(&db, &completed, "ready", START)?;
+    let completed = event(&db, &completed, "start", START)?;
+    let completed = send(
+        &db,
+        &completed,
+        json!({"action":"submit","choice":"T"}),
+        START,
+    )?;
+    let completed = event(&db, &completed, "finish", START)?;
+    let study = create(&db, json!({"ids":[1,2]}))?;
+    let study = event(&db, &study, "ready", START)?;
+    let study = send(&db, &study, json!({"action":"submit","choice":"T"}), START)?;
+    let mastery = create(&db, json!({"mode":"mastery","ids":[1]}))?;
+    let exam = create(&db, json!({"mode":"exam"}))?;
+    let exam = event(&db, &exam, "ready", START)?;
+    let exam = event(&db, &exam, "start", START)?;
+    let exam = send(&db, &exam, json!({"action":"submit","choice":"T"}), START)?;
+    let interrupted = create(&db, json!({"mode":"exam"}))?;
+    db.execute("UPDATE study_item SET snapshot=json_set(snapshot,'$.media','missing.wmv') WHERE sid=? AND pos=1", [interrupted["id"].as_str()])?;
+    assert_eq!(
+        event(&db, &interrupted, "mediaError", START)?["status"],
+        "technical"
+    );
+    let before = dashboard(&db)?;
+    let ids = &before["clearableSessionIds"];
+    assert_eq!(before["openSessions"].as_array().unwrap().len(), 3);
+    assert_eq!(ids.as_array().unwrap().len(), 4);
+    let just_finished = event(&db, &mastery, "finish", START)?;
+    let new_session = create(&db, json!({"ids":[1]}))?;
+    let older_backup = request(&db, "GET", "/api/backup", json!({}))?;
+    let payload = json!({"ids":ids});
+    assert!(request(&db, "POST", "/api/sessions/clear", json!({})).is_err());
+    assert_eq!(
+        request(&db, "POST", "/api/sessions/clear", payload.clone())?["cleared"],
+        3
+    );
+    assert_eq!(
+        request(&db, "POST", "/api/sessions/clear", payload)?["cleared"],
+        0
+    );
+    assert!(event(&db, &study, "next", START).is_err());
+    assert!(read(&db, &exam, START).is_err());
+    assert_eq!(
+        read(&db, &mastery, START)?["result"],
+        just_finished["result"]
+    );
+    let after = dashboard(&db)?;
+    assert_eq!(after["clearableSessionIds"], json!([new_session["id"]]));
+    assert_eq!(after["exams"], before["exams"]);
+    assert_eq!(read(&db, &completed, START)?["result"], completed["result"]);
+    let backup = request(&db, "GET", "/api/backup", json!({}))?;
+    assert_eq!(
+        backup["tables"]["study_attempt"],
+        older_backup["tables"]["study_attempt"]
+    );
+    assert!(
+        backup["tables"]["study_item"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["sid"] == exam["id"] && i["submitted"].is_i64())
+    );
+    request(&db, "POST", "/api/restore", older_backup.clone())?;
+    assert_eq!(
+        dashboard(&db)?["clearableSessionIds"],
+        after["clearableSessionIds"]
+    );
+    let restored = database()?;
+    request(&restored, "POST", "/api/restore", older_backup)?;
+    request(&restored, "POST", "/api/restore", backup.clone())?;
+    let imported = request(&restored, "GET", "/api/backup", json!({}))?;
+    for (table, expected) in backup["tables"].as_object().unwrap() {
+        let rows = imported["tables"][table].as_array().unwrap();
+        let expected = expected.as_array().unwrap();
+        assert_eq!(rows.len(), expected.len(), "{table}");
+        assert!(expected.iter().all(|row| rows.contains(row)), "{table}");
+    }
+    Ok(())
+}
+
+#[test]
 fn sets_are_complete_unique_and_topic_balanced() -> Result<()> {
     use std::collections::BTreeSet;
     let db = database()?;

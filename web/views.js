@@ -56,6 +56,7 @@ export async function dashboard(ctx) {
   const d = await api("dashboard");
   if (!ctx.alive()) return;
   const active = d.activeSession;
+  const clearable = d.clearableSessionIds || [];
   const goal = Number(d.dailyGoal) || 0;
   const coverage = d.total ? 100 * d.solved / d.total : 0;
   const coverageLabel = coverage.toLocaleString("pl-PL", { maximumFractionDigits: 2 });
@@ -71,7 +72,7 @@ export async function dashboard(ctx) {
       <div class="hero-content">
         <p class="hero-caption">${active ? "Rozpoczęta sesja" : "Teoria prawa jazdy"}</p>
         <h2>${title}</h2><p class="hero-detail">${esc(detail)}</p>
-        <button class="button accent" id="hero-start">${active ? "Kontynuuj sesję" : "Zacznij trening"} ${icon("arrow", 18)}</button>
+        <div class="actions"><button class="button accent" id="hero-start">${active ? "Kontynuuj sesję" : "Zacznij trening"} ${icon("arrow", 18)}</button>${clearable.length ? '<button type="button" class="link-button" id="clear-sessions">Wyczyść rozpoczęte sesje</button>' : ""}</div>
       </div>
       <div class="hero-art" aria-hidden="true"><img src="/hero.webp" alt="" fetchpriority="high"></div>
     </section>
@@ -127,6 +128,15 @@ export async function dashboard(ctx) {
       () => (location.hash = "/sesja/" + encodeURIComponent(active.id)),
     );
   else tryStart(btn, { mode: "study", order: "ordered", count: "all" });
+  const clear = $("#clear-sessions");
+  if (clear) action(clear, "click", busy(clear, async () => {
+    if (!confirm(`Wyczyścić rozpoczęte sesje (${fmt(clearable.length)})? Stracisz możliwość ich wznowienia. Zapisane odpowiedzi i wyniki ukończonych egzaminów pozostaną w statystykach.`)) return;
+    const { cleared } = await api("sessions/clear", { ids: clearable });
+    if (!ctx.alive()) return;
+    tell(`Usunięte sesje: ${fmt(cleared)}.`);
+    await dashboard(ctx);
+    if (ctx.alive()) $("#hero-start")?.focus({ preventScroll: true });
+  }));
 }
 export async function topics(ctx) {
   const { topics } = await api("topics");

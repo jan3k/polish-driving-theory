@@ -317,10 +317,14 @@ fn make_items(
 
 impl Session {
     fn load(db: &Connection, id: &str) -> Result<Self> {
-        let mut row = rows(db, "SELECT * FROM study_session WHERE id=?", [id])?
-            .into_iter()
-            .next()
-            .ok_or_else(|| crate::not_found("Nie znaleziono rekordu."))?;
+        let mut row = rows(
+            db,
+            "SELECT * FROM study_session WHERE id=? AND status!='cleared'",
+            [id],
+        )?
+        .into_iter()
+        .next()
+        .ok_or_else(|| crate::not_found("Nie znaleziono rekordu."))?;
         row["config"] =
             serde_json::from_str(row["config"].as_str().context("Brak konfiguracji sesji.")?)?;
         Ok(serde_json::from_value(row)?)
@@ -748,9 +752,38 @@ pub fn handle(db: &Connection, method: &str, path: &str, body: &Value) -> Result
     handle_at(db, method, path, body, now_ms())
 }
 
+pub fn remove_cleared_queue_items(db: &Connection) -> Result<()> {
+    db.execute(
+        "DELETE FROM study_item WHERE submitted IS NULL AND sid IN
+         (SELECT id FROM study_session WHERE status='cleared')",
+        [],
+    )?;
+    Ok(())
+}
+
 fn handle_at(db: &Connection, method: &str, path: &str, body: &Value, now: i64) -> Result<Value> {
     if method == "POST" && path == "/api/sessions" {
         return Session::create(db, body, now)?.view(db, now);
+    }
+    if method == "POST" && path == "/api/sessions/clear" {
+        let ids = body["ids"]
+            .as_array()
+            .context("Podaj listę sesji do wyczyszczenia.")?;
+        ensure!(
+            ids.iter()
+                .all(|id| id.as_str().is_some_and(|s| !s.is_empty())),
+            "Nieprawidłowy identyfikator sesji."
+        );
+        let cleared = db.execute(
+            "UPDATE study_session SET status='cleared', deadline=NULL, exam_end=NULL,
+             media_started=NULL, updated=MAX(updated+1,?)
+             WHERE status IN ('active','technical') AND id IN (SELECT value FROM json_each(?))",
+            params![now, body["ids"].to_string()],
+        )?;
+        if cleared > 0 {
+            remove_cleared_queue_items(db)?;
+        }
+        return Ok(json!({"cleared":cleared}));
     }
     let rest = path
         .strip_prefix("/api/sessions/")
