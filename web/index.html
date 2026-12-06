@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#183c34" />
+    <meta name="theme-color" content="#f5f4ef" />
     <meta
       name="description"
       content="Nauka teorii prawa jazdy kategorii B na pytaniach Ministerstwa Infrastruktury."
@@ -18,6 +18,7 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <script src="/theme.js" blocking="render"></script>
     <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/motion.css" />
     <script type="module" src="/app.js"></script>
   </head>
   <body>
@@ -25,15 +26,14 @@
     <div id="layout">
       <aside id="sidebar">
         <button id="close-menu" class="icon-button mobile" aria-label="Zamknij menu"></button>
-        <a class="brand" href="#/"
-          ><img src="/icon-192.png" width="38" height="38" alt="" /><span
-            >Prawko<span class="brand-b">B</span></span
-          ></a
-        >
+        <a class="brand" href="#/" aria-label="Prawko B, pulpit">
+          <img src="/icon-192.png" width="40" height="40" alt="" />
+          <span>Prawko<span class="brand-b">B</span></span>
+        </a>
         <nav aria-label="Menu główne" id="nav"></nav>
-        <div class="rail-foot">
-          <span class="indicator"></span> Kategoria B <small>PL</small>
-        </div>
+        <a class="rail-foot" href="#/zrodla">
+          <span class="rail-category" aria-hidden="true">B</span><span>Kategoria B<small>Źródła i opracowanie</small></span>
+        </a>
       </aside>
       <div id="page">
         <header id="bar">
@@ -43,8 +43,11 @@
             aria-label="Otwórz menu"
             aria-controls="sidebar"
             aria-expanded="false"
-          ></button
-          ><span id="breadcrumb">Pulpit</span>
+          ></button>
+          <a class="mobile-brand" href="#/" aria-label="Prawko B, pulpit">
+            <img src="/icon-192.png" alt="" width="26" height="26" /><span>Prawko B</span>
+          </a>
+          <span id="breadcrumb">Pulpit</span>
           <div class="bar-right">
             <a
               class="header-search"
