@@ -150,33 +150,44 @@ export async function checkStudy(page, url, cases, mobile, screenshot) {
 export async function checkAnswerKeys(page, { url, db }) {
   const question = db.prepare("SELECT id FROM questions WHERE active AND media='' AND kind=? ORDER BY id LIMIT 1");
   const submit = page.locator("#submit-choice");
-  const yes = page.locator('[data-choice="T"]');
-  const no = page.locator('[data-choice="N"]');
-  for (const kind of ["TN", "ABC"]) {
+  const attempts = db.prepare("SELECT choice FROM study_attempt WHERE sid=?");
+  for (const [kind, choice] of [["TN", "N"], ["ABC", "A"], ["ABC", "B"], ["ABC", "C"]]) {
     const response = await page.request.post(url + "/api/sessions", { data: { ids: [question.get(kind).id] } });
     const session = await response.json();
     await page.goto(url + "/#/sesja/" + session.id);
     await expect(submit).toBeDisabled();
     await page.locator("#main").focus();
-    if (kind === "ABC") {
-      await page.keyboard.press("y");
-      await page.keyboard.press("n");
-      await expect(page.locator('[data-choice][aria-pressed="true"]')).toHaveCount(0);
-      await expect(submit).toBeDisabled();
-      continue;
-    }
-    await page.keyboard.press("Alt+n");
-    await page.locator("#main").dispatchEvent("keydown", { key: "n", repeat: true });
-    await yes.click();
-    await expect(yes).toHaveAttribute("aria-pressed", "true");
+    const key = choice.toLowerCase();
+    for (const ignored of kind === "TN" ? ["a", "b", "c"] : ["y", "n"]) await page.keyboard.press(ignored);
+    await page.keyboard.press("Alt+" + key);
+    await page.locator("#main").dispatchEvent("keydown", { key, repeat: true });
+    await expect(submit).toBeDisabled();
+    const alternative = kind === "TN" ? "T" : choice === "A" ? "B" : "A";
+    const pointerChoice = page.locator(`[data-choice="${alternative}"]`);
+    await pointerChoice.click();
+    await expect(pointerChoice).toHaveAttribute("aria-pressed", "true");
     await expect(submit).toBeEnabled();
-    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM study_attempt WHERE sid=?").get(session.id).n, 0);
-    await page.keyboard.press("n");
+    assert.equal(attempts.all(session.id).length, 0);
+    await page.keyboard.press(key);
+    const selected = page.locator(`[data-choice="${choice}"]`);
     await expect(page.locator(".feedback")).toBeVisible();
-    await expect(no).toHaveAttribute("aria-pressed", "true");
-    await page.keyboard.press("y");
-    await expect(no).toHaveAttribute("aria-pressed", "true");
-    const saved = db.prepare("SELECT choice FROM study_attempt WHERE sid=?").all(session.id);
-    assert.deepEqual(saved.map(attempt => attempt.choice), ["N"]);
+    await expect(selected).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press(alternative === "T" ? "y" : alternative.toLowerCase());
+    await expect(selected).toHaveAttribute("aria-pressed", "true");
+    assert.deepEqual(attempts.all(session.id).map(attempt => attempt.choice), [choice]);
   }
+  const exam = await (await page.request.post(url + "/api/sessions", { data: { mode: "exam" } })).json();
+  const specialist = db.prepare("SELECT pos FROM study_item WHERE sid=? AND json_extract(snapshot,'$.kind')='ABC' ORDER BY pos LIMIT 1").get(exam.id);
+  assert.equal(specialist.pos, 21);
+  db.prepare("UPDATE study_session SET pos=? WHERE id=?").run(specialist.pos, exam.id);
+  await page.goto(url + "/#/sesja/" + exam.id);
+  const options = page.locator("[data-choice]");
+  await expect(options).toHaveCount(3);
+  await expect(options.first()).toBeEnabled();
+  await page.locator("#main").focus();
+  await page.keyboard.press("c");
+  await expect(page.locator(".session-progress")).toContainText("Pytanie 22 z 32");
+  await expect(page.locator(".feedback")).toHaveCount(0);
+  const answer = db.prepare("SELECT selected FROM study_item WHERE sid=? AND pos=? AND submitted IS NOT NULL").get(exam.id, specialist.pos);
+  assert.equal(answer.selected, "C");
 }

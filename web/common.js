@@ -67,28 +67,28 @@ export const bytes = (n) =>
     : `${(n / 1e6).toLocaleString("pl-PL", { maximumFractionDigits: 1 })} MB`;
 export const main = document.querySelector("main");
 export function answerShortcut(kind, choice) {
+  if (kind === "ABC" && ["A", "B", "C"].includes(choice)) return choice;
   if (kind !== "TN") return "";
   return choice === "T" ? "Y" : choice === "N" ? "N" : "";
 }
 
 export function answerLegend(kind, feedback) {
   if (feedback) return "Odpowiedzi";
-  return kind === "TN"
-    ? 'Wybierz odpowiedź <small class="shortcut-hint">Y lub N zatwierdza od razu</small>'
-    : "Wybierz odpowiedź";
+  const keys = kind === "TN" ? "Y lub N" : kind === "ABC" ? "A, B lub C" : "";
+  return "Wybierz odpowiedź" + (keys ? ` <small class="shortcut-hint">${keys} zatwierdza od razu</small>` : "");
 }
 
 export function bindAnswerShortcuts(ctx) {
   function choose(event) {
     if (event.defaultPrevented || event.repeat || event.isComposing ||
         event.ctrlKey || event.altKey || event.metaKey) return;
-    const key = event.key.toUpperCase();
-    if (key !== "Y" && key !== "N") return;
+    if (event.key.length !== 1) return;
     const target = event.target;
     if (!(target instanceof Element) || (target !== document.body && !main.contains(target)) ||
         target.isContentEditable || target.closest("input, textarea, select, [role=textbox], [role=combobox]") ||
         document.querySelector("dialog[open], .expanded-video")) return;
-    const button = main.querySelector(`.binary-choices button[aria-keyshortcuts="${key}"]:enabled`);
+    const key = CSS.escape(event.key.toUpperCase());
+    const button = main.querySelector(`.answer-group button[aria-keyshortcuts="${key}"]:enabled`);
     if (!button || button.closest("[hidden], [inert]")) return;
     event.preventDefault();
     button.focus({ preventScroll: true });

@@ -579,7 +579,7 @@ export async function session(ctx) {
       .map(
         ([k, v]) => {
           const shortcut = answerShortcut(q.kind, k);
-          return `<button type="button" class="answer ${s.selected === k ? "selected" : ""} ${feedback ? (feedback.answer === k ? "correct" : s.selected === k ? "incorrect" : "") : ""}" data-choice="${esc(k)}" ${shortcut ? `aria-keyshortcuts="${shortcut}"` : ""} aria-pressed="${s.selected === k}" ${feedback ? "disabled" : ""}><span class="answer-code"${shortcut ? ' aria-hidden="true"' : ""}>${esc(shortcut || k)}</span><span>${esc(q.kind === "TN" ? optionLabel(q, k) : v)}</span><span class="answer-dot" aria-hidden="true">${feedback && feedback.answer === k ? icon("check", 14) : feedback && s.selected === k ? icon("x", 14) : ""}</span></button>`;
+          return `<button type="button" class="answer ${s.selected === k ? "selected" : ""} ${feedback ? (feedback.answer === k ? "correct" : s.selected === k ? "incorrect" : "") : ""}" data-choice="${esc(k)}" ${shortcut ? `aria-keyshortcuts="${shortcut}"` : ""} aria-pressed="${s.selected === k}" ${feedback ? "disabled" : ""}><span class="answer-code"${q.kind === "TN" ? ' aria-hidden="true"' : ""}>${esc(shortcut || k)}</span><span>${esc(q.kind === "TN" ? optionLabel(q, k) : v)}</span><span class="answer-dot" aria-hidden="true">${feedback && feedback.answer === k ? icon("check", 14) : feedback && s.selected === k ? icon("x", 14) : ""}</span></button>`;
         },
       )
       .join("")}</fieldset>`;
@@ -618,7 +618,7 @@ export async function session(ctx) {
         }
       }
       action(submit, "click", busy(submit, () => submitAnswer()));
-      action($(".binary-choices", area), "quick-answer", e => submitAnswer(e.target.dataset.choice));
+      action($(".answer-group", area), "quick-answer", e => submitAnswer(e.target.dataset.choice));
     }
     if (feedback) {
       const feedbackArea = $("#feedback-area");

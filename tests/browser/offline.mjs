@@ -30,7 +30,7 @@ async function clearPack(page) {
 }
 
 export async function checkQuickOffline(page, { url, db, stop, start }) {
-  const subset = db.prepare(`SELECT topic,kind,points FROM questions WHERE active AND media='' AND topic!='' AND kind='TN'
+  const subset = db.prepare(`SELECT topic,kind,points FROM questions WHERE active AND media='' AND topic!='' AND kind='ABC'
     GROUP BY topic,kind,points HAVING COUNT(*)=2 ORDER BY MIN(id) LIMIT 1`).get();
   assert.ok(subset);
   const baseline = db.prepare("SELECT COUNT(*) AS n FROM study_attempt WHERE mode='offline'");
@@ -51,7 +51,7 @@ export async function checkQuickOffline(page, { url, db, stop, start }) {
     await expect(page.locator("main")).toContainText("Pytanie 1 z 2");
     await answerQuickly(page, db, false, true);
     await expect(page.locator("main")).toContainText("Pytanie 2 z 2");
-    await page.locator("#main").dispatchEvent("keydown", { key: "y", repeat: true });
+    await page.locator("#main").dispatchEvent("keydown", { key: "a", repeat: true });
     await expect(page.locator("#local-submit")).toBeDisabled();
     await answerQuickly(page, db, true, true);
     await expect(page.getByRole("heading", { name: "Podsumowanie offline" })).toBeVisible();
