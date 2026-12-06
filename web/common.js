@@ -66,6 +66,31 @@ export const bytes = (n) =>
     ? `${fmt(Math.ceil(n / 1000))} kB`
     : `${(n / 1e6).toLocaleString("pl-PL", { maximumFractionDigits: 1 })} MB`;
 export const main = document.querySelector("main");
+export function answerShortcut(kind, choice) {
+  if (kind !== "TN") return "";
+  return choice === "T" ? "Y" : choice === "N" ? "N" : "";
+}
+
+export function bindAnswerShortcuts(ctx) {
+  function choose(event) {
+    if (event.defaultPrevented || event.repeat || event.isComposing ||
+        event.ctrlKey || event.altKey || event.metaKey) return;
+    const key = event.key.toUpperCase();
+    if (key !== "Y" && key !== "N") return;
+    const target = event.target;
+    if (!(target instanceof Element) || (target !== document.body && !main.contains(target)) ||
+        target.isContentEditable || target.closest("input, textarea, select, [role=textbox], [role=combobox]") ||
+        document.querySelector("dialog[open], .expanded-video")) return;
+    const button = main.querySelector(`.binary-choices button[aria-keyshortcuts="${key}"]:enabled`);
+    if (!button || button.closest("[hidden], [inert]")) return;
+    event.preventDefault();
+    button.focus({ preventScroll: true });
+    button.click();
+  }
+  document.addEventListener("keydown", choose);
+  ctx.cleanup(() => document.removeEventListener("keydown", choose));
+}
+
 export const $ = (s, el = main) => el.querySelector(s);
 export const $$ = (s, el = main) => Array.from(el.querySelectorAll(s));
 export function heading(title, sub = "", extra = "") {

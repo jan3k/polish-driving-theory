@@ -118,7 +118,7 @@ export async function checkOffline(page, { url, db, web, stop, start }) {
   assert.ok(!(await page.evaluate(() => caches.keys())).includes(pack));
 
   const subset = db.prepare(`SELECT q.topic,q.kind,q.points FROM questions q JOIN assets a ON a.name=q.media
-    WHERE q.active AND a.status='ready' AND lower(q.media) LIKE '%.wmv' AND q.topic != ''
+    WHERE q.active AND a.status='ready' AND lower(q.media) LIKE '%.wmv' AND q.topic != '' AND q.kind='TN'
     GROUP BY q.topic,q.kind,q.points HAVING COUNT(DISTINCT a.path)>=2 ORDER BY COUNT(*),MIN(q.id) LIMIT 1`).get();
   assert.ok(subset);
   await downloadPack(page, url, "video", subset);
@@ -143,8 +143,19 @@ export async function checkOffline(page, { url, db, web, stop, start }) {
     const first = page.locator("[data-k]").first();
     await mode.selectOption("ready");
     await expect(first).toBeDisabled();
+    await page.locator("#main").focus();
+    await page.keyboard.press("y");
+    await expect(page.locator('[data-k="T"]')).toHaveAttribute("aria-pressed", "false");
     await mode.selectOption("immediate");
-    await first.click();
+    await page.locator("#local-confidence").focus();
+    await page.keyboard.press("n");
+    await expect(page.locator("#local-submit")).toBeDisabled();
+    await page.locator("#main").focus();
+    await page.keyboard.press("n");
+    await expect(page.locator('[data-k="N"]')).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("y");
+    await expect(page.locator('[data-k="T"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".feedback")).toHaveCount(0);
     await page.locator("#local-submit").click();
     const feedback = page.locator("#local-feedback .feedback");
     await expect(feedback).toBeVisible();

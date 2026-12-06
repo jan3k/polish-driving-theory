@@ -13,6 +13,8 @@ import {
   api,
   tell,
   action,
+  answerShortcut,
+  bindAnswerShortcuts,
   busy,
   go,
 } from "./common.js";
@@ -224,6 +226,7 @@ export async function offline(ctx) {
     }
 }
 export async function offlineSession(ctx) {
+  bindAnswerShortcuts(ctx);
   let p = await read("packs", ctx.id);
   if (!p) throw Error("Nie znaleziono pakietu na tym urządzeniu.");
   let playbackRate = p.playbackRate ?? 1;
@@ -283,8 +286,10 @@ export async function offlineSession(ctx) {
         q.options,
       )
         .map(
-          ([k, v]) =>
-            `<button class="answer" data-k="${esc(k)}" aria-pressed="${choice === k}"><span class="answer-code">${esc(k)}</span><span>${esc(q.kind === "TN" ? optionLabel(q, k) : v)}</span></button>`,
+          ([k, v]) => {
+            const shortcut = answerShortcut(q.kind, k);
+            return `<button class="answer" data-k="${esc(k)}" ${shortcut ? `aria-keyshortcuts="${shortcut}"` : ""} aria-pressed="${choice === k}"><span class="answer-code"${shortcut ? ' aria-hidden="true"' : ""}>${esc(shortcut || k)}</span><span>${esc(q.kind === "TN" ? optionLabel(q, k) : v)}</span></button>`;
+          },
         )
         .join("")}</fieldset><span class="sr-only" id="local-quick-result" role="status" aria-atomic="true"></span>
   ${!p.feedback ? `<div id="local-actions"><label class="standalone-field">Pewność<select id="local-confidence"><option value="">Bez oceny</option><option value="sure">Wiem</option><option value="uncertain">Waham się</option><option value="guess">Zgaduję</option></select></label><button id="local-submit" class="button primary" disabled>Zatwierdź odpowiedź</button></div>` : ""}</div></div></section><div id="local-feedback"></div><a class="text-link block" href="#/offline">Wróć do pakietów</a>`;

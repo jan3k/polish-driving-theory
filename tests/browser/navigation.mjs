@@ -146,3 +146,36 @@ export async function checkStudy(page, url, cases, mobile, screenshot) {
     await expect(page.getByRole("heading", { name: "Podsumowanie sesji" })).toBeVisible();
   }
 }
+
+export async function checkAnswerKeys(page, { url, db }) {
+  const question = db.prepare("SELECT id FROM questions WHERE active AND media='' AND kind=? ORDER BY id LIMIT 1");
+  const submit = page.locator("#submit-choice");
+  const yes = page.locator('[data-choice="T"]');
+  const no = page.locator('[data-choice="N"]');
+  for (const kind of ["TN", "ABC"]) {
+    const response = await page.request.post(url + "/api/sessions", { data: { ids: [question.get(kind).id] } });
+    const session = await response.json();
+    await page.goto(url + "/#/sesja/" + session.id);
+    await expect(submit).toBeDisabled();
+    await page.locator("#main").focus();
+    if (kind === "ABC") {
+      await page.keyboard.press("y");
+      await page.keyboard.press("n");
+      await expect(page.locator('[data-choice][aria-pressed="true"]')).toHaveCount(0);
+      await expect(submit).toBeDisabled();
+      continue;
+    }
+    await page.keyboard.press("y");
+    await expect(yes).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Alt+n");
+    await expect(no).toHaveAttribute("aria-pressed", "false");
+    await page.keyboard.press("n");
+    await expect(no).toHaveAttribute("aria-pressed", "true");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM study_attempt WHERE sid=?").get(session.id).n, 0);
+    await submit.click();
+    await expect(page.locator(".feedback")).toBeVisible();
+    await page.keyboard.press("y");
+    await expect(no).toHaveAttribute("aria-pressed", "true");
+    assert.equal(db.prepare("SELECT choice FROM study_attempt WHERE sid=?").get(session.id).choice, "N");
+  }
+}
