@@ -100,7 +100,7 @@ export async function dashboard(ctx) {
   if (older.length)
     main.insertAdjacentHTML(
       "beforeend",
-      `<details class="panel block"><summary>Pozostałe rozpoczęte sesje (${fmt(older.length)})</summary>${older.map((s) => `<a class="history-row" href="#/sesja/${encodeURIComponent(s.id)}"><span>${s.mode === "exam" ? "Egzamin próbny" : s.mode === "mastery" ? "Zaliczenie działu" : "Nauka"}</span><b>Pytanie ${fmt(s.position)} z ${fmt(s.total)}</b>${icon("chevron", 16)}</a>`).join("")}</details>`,
+      `<details class="panel block open-sessions"><summary>Pozostałe rozpoczęte sesje (${fmt(older.length)})</summary>${older.map((s) => `<a class="history-row" href="#/sesja/${encodeURIComponent(s.id)}"><span>${s.mode === "exam" ? "Egzamin próbny" : s.mode === "mastery" ? "Zaliczenie działu" : "Nauka"}</span><b>Pytanie ${fmt(s.position)} z ${fmt(s.total)}</b>${icon("chevron", 16)}</a>`).join("")}</details>`,
     );
   const btn = $("#hero-start");
   if (active)
