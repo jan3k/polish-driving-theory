@@ -277,12 +277,13 @@ export async function session(ctx) {
     const now = Date.now() + offset;
     const output = $("#timer");
     if (!output || !s) return;
-    output.textContent = [
+    const label = [
       s.examDeadline ? `Egzamin ${seconds(s.examDeadline - now)}` : "",
       s.deadline ? `Pytanie ${seconds(s.deadline - now)}` : "",
     ]
       .filter(Boolean)
       .join(" · ");
+    if (output.textContent !== label) output.textContent = label;
     if (!expired && [s.deadline, s.examDeadline].some((d) => d && now >= d)) {
       expired = true;
       refresh().finally(() => {

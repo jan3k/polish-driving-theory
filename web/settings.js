@@ -16,27 +16,6 @@ import {
 import { lookupForm, bindLookup } from "./editor.js";
 import { statuses } from "./session.js";
 let token = "";
-export function theme() {
-  const setting = localStorage.getItem("prawko-theme") || "system";
-  const dark =
-    setting === "dark" ||
-    (setting === "system" &&
-      matchMedia("(prefers-color-scheme: dark)").matches);
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
-  const button = document.querySelector("#theme-button");
-  button.innerHTML = icon(dark ? "sun" : "moon", 19);
-  button.setAttribute(
-    "aria-label",
-    dark ? "Włącz jasny motyw" : "Włącz ciemny motyw",
-  );
-  return setting;
-}
-export function changeTheme(value) {
-  localStorage.setItem("prawko-theme", value);
-  theme();
-  const field = $("#appearance");
-  if (field) field.value = value;
-}
 function download(name, obj) {
   const href = URL.createObjectURL(
     new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" }),
@@ -55,8 +34,8 @@ export async function settings(ctx) {
     `<div class="settings-grid"><section class="panel"><h2>Plan nauki</h2><form id="plan" class="form-stack"><label>Planowana data egzaminu<input type="date" name="date" value="${esc(d.examDate || "")}"></label><p class="hint">Dzienny cel uwzględnia pozostały czas i pytania do nauki.</p><button class="button primary">Zapisz datę</button></form></section><section class="panel"><h2>Wygląd</h2><label>Motyw<select id="appearance"><option value="system">Zgodny z systemem</option><option value="light">Jasny</option><option value="dark">Ciemny</option></select></label></section>
  <section class="panel"><h2>Kopia postępu</h2><p>Eksportuj historię nauki i ustawienia do pliku JSON. Kopię możesz odtworzyć z tego urządzenia.</p><div class="form-stack"><button class="button secondary" id="export">${icon("download", 16)} Eksportuj postęp</button><form id="restore" class="form-stack"><label>Plik kopii<input name="backup" type="file" accept=".json,application/json" required></label><button class="button secondary">Przywróć postęp</button></form></div></section>
  <section class="panel"><h2>Dane i zawartość</h2><p>Wersja katalogu, pochodzenie materiałów i postęp opracowania pytań.</p><div class="form-stack"><a class="button secondary" href="#/zrodla">Źródła i opracowanie ${icon("arrow", 16)}</a><a class="text-link" href="#/admin">${icon("lock", 15)} Panel administratora</a></div></section></div>`;
-  $("#appearance").value = theme();
-  action($("#appearance"), "change", (e) => changeTheme(e.target.value));
+  $("#appearance").value = window.prawkoTheme.preference;
+  action($("#appearance"), "change", (e) => window.prawkoTheme.set(e.target.value));
   action($("#plan"), "submit", async (e) => {
     e.preventDefault();
     await api("settings", { examDate: new FormData(e.target).get("date") });

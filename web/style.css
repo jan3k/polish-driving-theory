@@ -6,6 +6,7 @@
   font-display: swap;
 }
 :root {
+  background-color: var(--bg);
   color-scheme: light;
   --surface: #fff;
   --bg: #f4f6f2;

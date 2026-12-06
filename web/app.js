@@ -8,7 +8,7 @@ import {
   library,
   stats,
 } from "./views.js";
-import { settings, sources, admin, theme, changeTheme } from "./settings.js";
+import { settings, sources, admin } from "./settings.js";
 import { session } from "./session.js";
 import { offline, offlineSession, syncAttempts } from "./offline.js";
 const routes = {
@@ -78,12 +78,19 @@ document.addEventListener("keydown", (e) => {
     }
   }
 });
-theme();
-document.querySelector("#theme-button").onclick = () =>
-  changeTheme(
-    document.documentElement.dataset.theme === "dark" ? "light" : "dark",
-  );
-matchMedia("(prefers-color-scheme:dark)").addEventListener("change", theme);
+const themeButton = document.querySelector("#theme-button");
+function syncThemeControls() {
+  const dark = document.documentElement.dataset.theme === "dark";
+  themeButton.innerHTML = icon(dark ? "sun" : "moon", 19);
+  themeButton.setAttribute("aria-label", dark ? "Włącz jasny motyw" : "Włącz ciemny motyw");
+  const field = document.querySelector("#appearance");
+  if (field) field.value = window.prawkoTheme.preference;
+}
+syncThemeControls();
+window.addEventListener("prawko-theme-change", syncThemeControls);
+themeButton.onclick = () => window.prawkoTheme.set(
+  document.documentElement.dataset.theme === "dark" ? "light" : "dark",
+);
 let serial = 0,
   cleanup = [];
 async function route() {
