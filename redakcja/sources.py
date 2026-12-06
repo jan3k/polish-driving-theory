@@ -16,6 +16,10 @@ from editorial import DATA, SOURCE
 
 DIRECTORY = DATA / "sources"
 DOCUMENTS = {
+    "egzamin-kierowcy": (
+        "Rozporządzenie w sprawie egzaminowania osób ubiegających się o uprawnienia do kierowania pojazdami, Dz.U. 2023 poz. 2659",
+        "https://eli.gov.pl/api/acts/DU/2023/2659/text/I/D20232659.pdf",
+    ),
     "csp-tor": ("Centrum Szkolenia Policji, Doskonalenie techniki jazdy samochodem osobowym", "https://csp.edu.pl/download/6/22792/Doskonaleniatechnikijazdysamochodemosobowym.pdf"),
     "kcpu-substancje": ("KCPU, Prowadzenie pojazdów a substancje psychoaktywne", "https://kcpu.gov.pl/wp-content/uploads/2022/11/prowadzenie-pojazdow-a-substancje-psychoaktywne.pdf"),
     "zapory-plk": (
