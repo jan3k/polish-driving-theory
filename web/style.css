@@ -1245,6 +1245,10 @@ pre {
   font-weight: 680;
 }
 .answer-panel, .answer-group { min-width: 0; }
+.shortcut-hint { color: var(--muted); font-weight: 450; margin-left: 4px; }
+@media (hover: none) and (pointer: coarse) {
+  .shortcut-hint { display: none; }
+}
 .settings-grid .form-stack + .hint { margin-top: 12px; }
 .answer-group {
   display: grid;

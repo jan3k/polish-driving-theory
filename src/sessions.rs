@@ -577,7 +577,7 @@ impl Session {
         let exam = self.mode == Mode::Exam;
         if self.phase == Phase::Loading
             && !exam
-            && b["action"] == "select"
+            && matches!(b["action"].as_str(), Some("select" | "submit"))
             && b["beforeVideo"] == true
             && media_type(q["media"].as_str().unwrap_or_default()) == "video"
         {

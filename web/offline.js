@@ -14,6 +14,7 @@ import {
   tell,
   action,
   answerShortcut,
+  answerLegend,
   bindAnswerShortcuts,
   busy,
   go,
@@ -281,7 +282,7 @@ export async function offlineSession(ctx) {
         "Nauka offline",
         `${p.name} · Pytanie ${p.position + 1} z ${p.items.length}`,
       ) +
-      `<section class="panel session-card"><div class="question-meta">#${Number(q.id)} · ${Number(q.points)} pkt</div><h2>${esc(q.text)}</h2>${p.stale?.includes(q.id) ? notice("W katalogu jest nowsza wersja pytania lub opracowania. Otwórz aktualny zestaw online.") : ""}<div class="session-content"><div id="offline-media"></div><div class="answer-panel"><p id="local-media-status" class="hint" role="status" hidden></p><fieldset id="local-choices" class="answer-group ${q.kind === "TN" ? "binary-choices" : ""}" disabled><legend>${p.feedback ? "Odpowiedzi" : "Wybierz odpowiedź"}</legend>${Object.entries(
+      `<section class="panel session-card"><div class="question-meta">#${Number(q.id)} · ${Number(q.points)} pkt</div><h2>${esc(q.text)}</h2>${p.stale?.includes(q.id) ? notice("W katalogu jest nowsza wersja pytania lub opracowania. Otwórz aktualny zestaw online.") : ""}<div class="session-content"><div id="offline-media"></div><div class="answer-panel"><p id="local-media-status" class="hint" role="status" hidden></p><fieldset id="local-choices" class="answer-group ${q.kind === "TN" ? "binary-choices" : ""}" disabled><legend>${answerLegend(q.kind, p.feedback)}</legend>${Object.entries(
         q.options,
       )
         .map(
@@ -436,45 +437,43 @@ export async function offlineSession(ctx) {
       "change",
       (e) => (confidence = e.target.value),
     );
-    action(
-      $("#local-submit"),
-      "click",
-      async () => {
-        if (!choice || choices.disabled || saving) return;
-        saving = true;
-        refreshChoices();
-        const at = Date.now(),
-          attempt = {
-            id: crypto.randomUUID(),
-            questionId: q.id,
-            rev: q.rev,
-            choice,
-            confidence,
-            at,
-            timeMs: Math.max(0, at - opened),
+    async function submitAnswer(selected) {
+      if (!selected || choices.disabled || saving) return;
+      saving = true;
+      refreshChoices();
+      const at = Date.now(),
+        attempt = {
+          id: crypto.randomUUID(),
+          questionId: q.id,
+          rev: q.rev,
+          choice: selected,
+          confidence,
+          at,
+          timeMs: Math.max(0, at - opened),
+        };
+      try {
+        p = await updatePack(["packs", "attempts"], (saved, tx) => {
+          if (saved.position !== position || saved.feedback) return false;
+          saved.feedback = {
+            selected: attempt.choice,
+            correct: attempt.choice === item.answer,
           };
-        try {
-          p = await updatePack(["packs", "attempts"], (saved, tx) => {
-            if (saved.position !== position || saved.feedback) return false;
-            saved.feedback = {
-              selected: attempt.choice,
-              correct: attempt.choice === item.answer,
-            };
-            saved.correct += Number(saved.feedback.correct);
-            tx.objectStore("attempts").add(attempt);
-            return true;
-          });
-        } finally {
-          saving = false;
-          refreshChoices();
-        }
-        if (current()) {
-          if (p.position === position && p.feedback && isQuickFeedback()) showFeedback();
-          else await draw(p.position !== position);
-        }
-        syncAttempts().catch(() => {});
-      },
-    );
+          saved.correct += Number(saved.feedback.correct);
+          tx.objectStore("attempts").add(attempt);
+          return true;
+        });
+      } finally {
+        saving = false;
+        refreshChoices();
+      }
+      if (current()) {
+        if (p.position === position && p.feedback && isQuickFeedback()) showFeedback();
+        else await draw(p.position !== position);
+      }
+      syncAttempts().catch(() => {});
+    }
+    action(submit, "click", () => submitAnswer(choice));
+    action(choices, "quick-answer", e => submitAnswer(e.target.dataset.k));
   }
   await draw();
 }

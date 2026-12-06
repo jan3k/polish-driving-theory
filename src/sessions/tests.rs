@@ -205,7 +205,8 @@ fn exam_playback_rate_preserves_media_progress_and_exam_deadlines() -> Result<()
 }
 
 #[test]
-fn study_can_select_before_video_loads_without_changing_exam_or_image_rules() -> Result<()> {
+fn study_can_select_or_submit_before_video_loads_without_changing_exam_or_image_rules() -> Result<()>
+{
     let db = database()?;
     db.execute_batch(
         "INSERT INTO assets VALUES ('film.wmv','film.mp4','ready',10,'v','{}');
@@ -213,6 +214,7 @@ fn study_can_select_before_video_loads_without_changing_exam_or_image_rules() ->
         UPDATE questions SET media='film.wmv';",
     )?;
     let early = json!({"action":"select", "choice":"T", "beforeVideo":true});
+    let quick = json!({"action":"submit", "choice":"N", "beforeVideo":true});
     for mode in ["study", "mastery"] {
         let s = create(&db, json!({"mode":mode, "ids":[1], "timed":true}))?;
         let wait = send(&db, &s, json!({"action":"select", "choice":"T"}), START)?;
@@ -232,11 +234,28 @@ fn study_can_select_before_video_loads_without_changing_exam_or_image_rules() ->
             event(&db, &late, "submit", START + 16_000)?["feedback"],
             answer["feedback"]
         );
+        let s = create(&db, json!({"mode":mode, "ids":[1,2]}))?;
+        let blocked = send(&db, &s, json!({"action":"submit","choice":"N"}), START)?;
+        assert_eq!(blocked["phase"], "loading");
+        let submitted = send(&db, &s, quick.clone(), START)?;
+        assert_eq!(submitted["phase"], "feedback");
+        assert_eq!(submitted["feedback"]["selected"], "N");
+        assert_eq!(submitted["feedback"]["correct"], false);
+        assert_eq!(
+            send(&db, &s, quick.clone(), START)?["feedback"],
+            submitted["feedback"]
+        );
+        let next = event(&db, &submitted, "next", START)?;
+        let stale = send(&db, &s, quick.clone(), START)?;
+        assert_eq!(next["position"], 2);
+        assert_eq!(stale["phase"], "loading");
+        assert!(stale["selected"].is_null());
     }
     let attempts: i64 = db.query_row("SELECT COUNT(*) FROM study_attempt", [], |r| r.get(0))?;
-    assert_eq!(attempts, 2);
+    assert_eq!(attempts, 4);
     let exam = create(&db, json!({"mode":"exam"}))?;
     assert_eq!(send(&db, &exam, early.clone(), START)?["phase"], "loading");
+    assert_eq!(send(&db, &exam, quick.clone(), START)?["phase"], "loading");
     db.execute_batch(
         "INSERT INTO assets VALUES ('photo.jpg','photo.jpg','ready',10,'v','{}');
         INSERT INTO asset_versions VALUES ('photo.jpg','v','photo.jpg');
@@ -244,6 +263,7 @@ fn study_can_select_before_video_loads_without_changing_exam_or_image_rules() ->
     )?;
     let image = create(&db, json!({"ids":[1]}))?;
     assert_eq!(send(&db, &image, early, START)?["phase"], "loading");
+    assert_eq!(send(&db, &image, quick, START)?["phase"], "loading");
     Ok(())
 }
 
