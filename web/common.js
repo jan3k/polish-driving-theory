@@ -71,6 +71,13 @@ export function answerShortcut(kind, choice) {
   return choice === "T" ? "Y" : choice === "N" ? "N" : "";
 }
 
+export function answerLegend(kind, feedback) {
+  if (feedback) return "Odpowiedzi";
+  return kind === "TN"
+    ? 'Wybierz odpowiedź <small class="shortcut-hint">Y lub N zatwierdza od razu</small>'
+    : "Wybierz odpowiedź";
+}
+
 export function bindAnswerShortcuts(ctx) {
   function choose(event) {
     if (event.defaultPrevented || event.repeat || event.isComposing ||
@@ -85,7 +92,7 @@ export function bindAnswerShortcuts(ctx) {
     if (!button || button.closest("[hidden], [inert]")) return;
     event.preventDefault();
     button.focus({ preventScroll: true });
-    button.click();
+    button.dispatchEvent(new Event("quick-answer", { bubbles: true }));
   }
   document.addEventListener("keydown", choose);
   ctx.cleanup(() => document.removeEventListener("keydown", choose));

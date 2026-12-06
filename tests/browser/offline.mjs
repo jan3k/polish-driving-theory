@@ -30,7 +30,7 @@ async function clearPack(page) {
 }
 
 export async function checkQuickOffline(page, { url, db, stop, start }) {
-  const subset = db.prepare(`SELECT topic,kind,points FROM questions WHERE active AND media='' AND topic!=''
+  const subset = db.prepare(`SELECT topic,kind,points FROM questions WHERE active AND media='' AND topic!='' AND kind='TN'
     GROUP BY topic,kind,points HAVING COUNT(*)=2 ORDER BY MIN(id) LIMIT 1`).get();
   assert.ok(subset);
   const baseline = db.prepare("SELECT COUNT(*) AS n FROM study_attempt WHERE mode='offline'");
@@ -51,6 +51,8 @@ export async function checkQuickOffline(page, { url, db, stop, start }) {
     await expect(page.locator("main")).toContainText("Pytanie 1 z 2");
     await answerQuickly(page, db, false, true);
     await expect(page.locator("main")).toContainText("Pytanie 2 z 2");
+    await page.locator("#main").dispatchEvent("keydown", { key: "y", repeat: true });
+    await expect(page.locator("#local-submit")).toBeDisabled();
     await answerQuickly(page, db, true, true);
     await expect(page.getByRole("heading", { name: "Podsumowanie offline" })).toBeVisible();
     await expect(page.locator(".progress-number")).toHaveText("1 / 2");
@@ -159,14 +161,13 @@ export async function checkOffline(page, { url, db, web, stop, start }) {
     await page.keyboard.press("n");
     await expect(page.locator("#local-submit")).toBeDisabled();
     await page.locator("#main").focus();
-    await page.keyboard.press("n");
-    await expect(page.locator('[data-k="N"]')).toHaveAttribute("aria-pressed", "true");
-    await page.keyboard.press("y");
-    await expect(page.locator('[data-k="T"]')).toHaveAttribute("aria-pressed", "true");
+    await page.locator('[data-k="N"]').click();
+    await expect(page.locator("#local-submit")).toBeEnabled();
     await expect(page.locator(".feedback")).toHaveCount(0);
-    await page.locator("#local-submit").click();
+    await page.keyboard.press("y");
     const feedback = page.locator("#local-feedback .feedback");
     await expect(feedback).toBeVisible();
+    await expect(page.locator('[data-k="T"]')).toHaveAttribute("aria-pressed", "true");
     await expect(mode).toHaveCount(0);
     await expect(page.locator("#offline-media video")).toHaveCount(0);
     await page.evaluate(() => window.releaseCachedVideo());

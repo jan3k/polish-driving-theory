@@ -11,6 +11,7 @@ import {
   tell,
   action,
   answerShortcut,
+  answerLegend,
   bindAnswerShortcuts,
   busy,
   go,
@@ -251,6 +252,7 @@ export async function session(ctx) {
     expired = false,
     mediaFailed = false;
   let stalled, expansion, browserReady;
+  let submitting = false;
   let applyVideoSpeed, pendingSpeed;
   let cancelQuickAdvance, advancingKey, retryQuickAdvance = false;
   function clearQuickAdvance() {
@@ -571,7 +573,7 @@ export async function session(ctx) {
       return;
     }
     const focusChoice = document.activeElement?.dataset.choice;
-    area.innerHTML = `<fieldset class="answer-group ${q.kind === "TN" ? "binary-choices" : ""} ${quick ? "quick-answer-feedback" : ""}"><legend>${feedback ? "Odpowiedzi" : "Wybierz odpowiedź"}</legend>${Object.entries(
+    area.innerHTML = `<fieldset class="answer-group ${q.kind === "TN" ? "binary-choices" : ""} ${quick ? "quick-answer-feedback" : ""}"><legend>${answerLegend(q.kind, feedback)}</legend>${Object.entries(
       q.options,
     )
       .map(
@@ -597,20 +599,27 @@ export async function session(ctx) {
     if (focusChoice && !feedback) area.querySelector(`[data-choice="${CSS.escape(focusChoice)}"]`)?.focus({ preventScroll: true });
     $$("[data-choice]").forEach((el) =>
       action(el, "click", () => {
-        if (canAnswer && !mediaFailed && (s.phase === "answer" || choosingEarly))
+        if (!submitting && canAnswer && !mediaFailed && (s.phase === "answer" || choosingEarly))
           return emit("select", { choice: el.dataset.choice, confidence, ...(choosingEarly && { beforeVideo: true }) });
       }),
     );
     $$("[name=confidence]").forEach((el) =>
       action(el, "change", () => (confidence = el.value)),
     );
-    action(
-      $("#submit-choice"),
-      "click",
-      busy($("#submit-choice"), () => {
-        if (canAnswer && !mediaFailed) return emit("submit", { confidence });
-      }),
-    );
+    if (!feedback) {
+      const submit = $("#submit-choice");
+      async function submitAnswer(choice) {
+        if (submitting || !canAnswer || mediaFailed) return;
+        submitting = true;
+        try {
+          await emit("submit", { choice, confidence, ...(choosingEarly && { beforeVideo: true }) });
+        } finally {
+          submitting = false;
+        }
+      }
+      action(submit, "click", busy(submit, () => submitAnswer()));
+      action($(".binary-choices", area), "quick-answer", e => submitAnswer(e.target.dataset.choice));
+    }
     if (feedback) {
       const feedbackArea = $("#feedback-area");
       const nextButton = `<button class="button primary block" id="next-question">${s.position === s.total && s.mode !== "mastery" ? "Pokaż podsumowanie" : "Następne pytanie"} ${icon("arrow", 17)}</button>`;
@@ -642,7 +651,7 @@ export async function session(ctx) {
         feedbackArea.innerHTML = feedbackHtml(q, feedback) + nextButton + studyTools(q);
         bindTools(q);
         bindRelated(feedbackArea, m?.tagName === "VIDEO" ? m : null);
-        if (previous?.phase === "answer") {
+        if (previous?.phase === "answer" || previous?.phase === "loading") {
           const heading = $("#feedback-area h2");
           heading.tabIndex = -1;
           heading.focus({ preventScroll: true });

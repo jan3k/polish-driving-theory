@@ -15,11 +15,15 @@ export async function answerQuickly(page, db, correct, offline = false) {
   const { answer, options } = db.prepare("SELECT answer,options FROM questions WHERE id=?").get(id);
   const choice = correct ? answer : Object.keys(JSON.parse(options)).find(key => key !== answer);
   const attribute = offline ? "data-k" : "data-choice";
-  await page.locator(`[${attribute}="${choice}"]`).click();
-  const submit = page.locator(offline ? "#local-submit" : "#submit-choice");
-  await expect(submit).toBeEnabled();
+  const button = page.locator(`[${attribute}="${choice}"]`);
+  await expect(button).toBeEnabled();
   await expect(page.locator("#feedback-mode")).toHaveCount(0);
-  await submit.click();
+  if (choice === "T" || choice === "N") {
+    await page.keyboard.press(choice === "T" ? "y" : "n");
+  } else {
+    await button.click();
+    await page.locator(offline ? "#local-submit" : "#submit-choice").click();
+  }
   const winner = page.locator(".answer.correct");
   await expect(winner).toHaveAttribute(attribute, answer);
   await expect(winner.locator("svg")).toBeVisible();
@@ -37,7 +41,7 @@ export async function checkQuickFeedback(page, { url, db }) {
   await page.reload();
   await expect(mode).toHaveValue("quick");
 
-  const ids = db.prepare("SELECT id FROM questions WHERE active AND media='' ORDER BY id LIMIT 2").all().map(row => row.id);
+  const ids = db.prepare("SELECT min(id) AS id FROM questions WHERE active AND media='' GROUP BY kind ORDER BY kind").all().map(row => row.id);
   assert.equal(ids.length, 2);
   const study = await openSession(page, url, ids);
   await answerQuickly(page, db, false);
